@@ -1,0 +1,27 @@
+{
+  "name": "bookmarks",
+  "version": "0.5.0",
+  "description": "Bookmark what you or Claude said, see them in a side pane, and act on them: explain, TL;DR, find in code, verify, remember, pin into context, group",
+  "author": {
+    "name": "thrishma",
+    "url": "https://github.com/thrishma"
+  },
+  "repository": "https://github.com/thrishma/claude-mod-bookmarks",
+  "license": "MIT",
+  "keywords": [
+    "bookmarks",
+    "pins",
+    "highlights",
+    "notes",
+    "memory"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "emoji": {
+      "type": "boolean",
+      "title": "Emoji",
+      "description": "Mark who said what and some tags with emoji. Turn off if your terminal draws them badly.",
+      "default": true
+    }
+  }
+}
