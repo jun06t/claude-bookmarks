@@ -80,6 +80,8 @@ npm run check
 
 `npm run check` runs the same four checks as CI. None needs a Claude login or an API key.
 
+CI also checks `.github/workflows/actions.lock`, which pins the GitHub Actions it uses to exact commits. After changing a `uses:` line, install [`gh actions-lock`](https://github.com/github/gh-actions-lock), run it, and commit both files.
+
 | Command | What it checks |
 | --- | --- |
 | `npm run validate` | The manifest and hooks, with `claude plugin validate .` |
