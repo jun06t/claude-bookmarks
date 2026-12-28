@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # Also updates .github/workflows/actions.lock.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    ignore:
+      # Moves by hand, together with `allowScripts` in package.json and the types in scripts/fetch-types.mjs.
+      # Security updates still come.
+      - dependency-name: '@anthropic-ai/claude-code'
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
