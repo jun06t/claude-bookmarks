@@ -35,8 +35,6 @@ export function clearSelected($: EngineInterface) {
 type View = {
   elements: Elements[RenderSurface]
   here: string
-  /** Whether it was saved in this session. */
-  isOwn: (b: Bookmark) => boolean
   /** Whether the open tab lists it. */
   isListed: (b: Bookmark) => boolean
   now: number
@@ -168,7 +166,6 @@ const removeBookmark = async ($: EngineInterface, b: Bookmark, naming: string) =
   await update($, selected, ids => ids.filter(id => id !== b.id))
   await update($, expanded, id => (id === b.id ? '' : id))
   if (isEditing(naming, `group:${b.id}`)) await stopEditing($)
-  if (b.pinned) $.ui.invalidate('prompt.section')
 }
 
 type Action = {
@@ -200,19 +197,7 @@ const cardMenu = ($: EngineInterface, view: View, b: Bookmark) => {
     }
   })
 
-  const pin: Action = {
-    key: `pin-${b.id}`,
-    label: b.pinned ? 'Unpin' : 'Pin',
-    onPress: async () => {
-      await changeBookmarks($, [b.id], x => ({ ...x, pinned: !b.pinned }))
-      $.ui.invalidate('prompt.section')
-      $.ui.toast(show(fun, '📌', b.pinned ? 'Unpinned' : 'Pinned for this session. Claude cannot see pins where an organization manages Claude Code'))
-    },
-  }
-
   const cardActions: Action[] = [
-    // A pin works only in the session it was saved in.
-    ...(view.isOwn(b) ? [pin] : []),
     {
       key: `copy-${b.id}`,
       label: 'Copy',
@@ -283,7 +268,6 @@ const card = ($: EngineInterface, view: View, b: Bookmark, width: number) => {
   const meta = [
     ago(now, b.savedAt),
     ...(b.cwd !== here ? [b.cwd.split('/').pop() ?? ''] : []),
-    ...(b.pinned ? [fun ? '📌' : 'pinned'] : []),
   ].join(' · ')
   const bar = (key: string, body: RenderElement) => (
     <Box key={key} flexDirection="row">
@@ -470,7 +454,6 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
     const view: View = {
       elements,
       here,
-      isOwn,
       isListed,
       now: await $.clock.now(),
       groups: groupsOf(listed),
@@ -494,11 +477,7 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
     const matching = current === '' ? listed : listed.filter(b => tagsOf(b).includes(current))
     const shown = matching.slice(-SHOWN).reverse()
     const chosen = listed.filter(b => view.picked.includes(b.id))
-    const pins = all.filter(b => b.pinned && isOwn(b)).length
-    const summary = [
-      ...(groups.length > 0 ? [`${groups.length} group${groups.length === 1 ? '' : 's'}`] : []),
-      ...(pins > 0 ? [`${pins} pinned`] : []),
-    ].join(' · ')
+    const summary = groups.length > 0 ? `${groups.length} group${groups.length === 1 ? '' : 's'}` : ''
 
     const toggleSelecting = async () => {
       await update($, selecting, isOn => !isOn)

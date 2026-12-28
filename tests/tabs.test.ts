@@ -1,21 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
-import type { Engine } from 'claude-code/testing'
 
 import { bookmark, createHost, mountPane, runCommand, SESSION, startSession } from './host'
 
 const OTHER = { sessionId: 'session-0' }
-
-const pins = async ($: Engine) => {
-  const { sections } = await $.prompt.compose({
-    model: 'claude-test',
-    promptModel: 'claude-test',
-    surfaces: ['terminal'],
-    tools: [],
-    outputStyle: null,
-    traits: [],
-  })
-  return sections.map(s => s.text).join('\n')
-}
 
 describe('the tabs', () => {
   test('show this session first, and every bookmark under All', async ($, on) => {
@@ -81,20 +68,6 @@ test('/bm-tag and /bm-group take the newest of this session', async ($, on) => {
   expect(host.saved()[1]?.group).toBeUndefined()
 })
 
-test('only pins of this session reach Claude, and only its cards offer Pin', async ($, on) => {
-  createHost(on, { stored: [bookmark('mine', { pinned: true }), bookmark('theirs', { ...OTHER, pinned: true })] })
-  await startSession($)
-  const sent = await pins($)
-  expect(sent).toContain('Text of mine')
-  expect(sent).not.toContain('Text of theirs')
-
-  const pane = await mountPane($)
-  await pane.press({ key: 'tab-all' })
-  await pane.press({ key: 'menu-theirs' })
-  expect(await pane.find({ key: 'copy-theirs' })).toBeDefined()
-  expect(await pane.find({ key: 'pin-theirs' })).toBeUndefined()
-})
-
 test('after /clear the pane lists the new session', async ($, on) => {
   const host = createHost(on, { stored: [bookmark('mine')] })
   await startSession($)
@@ -103,5 +76,4 @@ test('after /clear the pane lists the new session', async ($, on) => {
   const pane = await mountPane($)
   expect((await pane.find({ key: 'tab-session' }))?.text).toBe('This session 0')
   expect(await pane.find({ key: 'jump-mine' })).toBeUndefined()
-  expect(await pins($)).toBe('')
 })
