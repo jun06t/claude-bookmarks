@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { ASKED_TO_JUMP, bookmark, createHost, mountPane, mountReply, startSession } from './host'
+import { ASKED_TO_JUMP, bookmark, createHost, CWD, mountPane, mountReply, startSession } from './host'
 
 describe('a card', () => {
   test('its text jumps to the message it came from', async ($, on) => {
@@ -203,14 +203,44 @@ test('the star on a tool call saves the call, its result and the command to copy
   expect(host.saved()).toMatchObject([{ role: 'tool', tool: 'Bash', text: 'Bash: make test\n\nexit 2', copy: 'make test' }])
 })
 
-test('a card from another session does not jump to the same text in this one', async ($, on) => {
+test('a card from another session asks before resuming it, and says when it cannot', async ($, on) => {
   const host = createHost(on, { stored: [bookmark('theirs', { text: 'Done with that', sessionId: 'session-0' })] })
   await startSession($)
   await mountReply($, 'reply-1', 'Done with that')
   const pane = await mountPane($)
   await pane.press({ key: 'tab-all' })
   await pane.press({ key: 'jump-theirs' })
-  expect(host.toasts).toEqual(["Can't jump: the original message is not available in this session"])
+  expect(host.toasts).toEqual([])
+  await pane.press({ key: 'resume-cancel-theirs' })
+  expect(await pane.find({ key: 'resume-theirs' })).toBeUndefined()
+
+  // The kit has no conversation to swap, so here resuming always fails; jump.test.ts covers the rest.
+  await pane.press({ key: 'jump-theirs' })
+  await pane.press({ key: 'resume-theirs' })
+  expect(host.toasts).toHaveLength(1)
+  expect(host.toasts[0]).toContain("Can't resume that session")
+})
+
+test('a card from another session of this project can be resumed in another terminal instead', async ($, on) => {
+  const host = createHost(on, { stored: [bookmark('theirs', { sessionId: 'session-0', cwd: `${CWD}/hooks`, root: CWD })] })
+  await startSession($)
+  const pane = await mountPane($)
+  await pane.press({ key: 'tab-all' })
+  await pane.press({ key: 'jump-theirs' })
+  expect(await pane.find({ key: 'resume-theirs' })).toBeDefined()
+  await pane.press({ key: 'resume-command-theirs' })
+  expect(host.copied).toEqual([`cd '${CWD}' && claude --resume 'session-0'`])
+})
+
+test('a card from another project offers the command that resumes it', async ($, on) => {
+  const host = createHost(on, { stored: [bookmark('theirs', { sessionId: 'session-0', cwd: "/work/it's other" })] })
+  await startSession($)
+  const pane = await mountPane($)
+  await pane.press({ key: 'tab-all' })
+  await pane.press({ key: 'jump-theirs' })
+  expect(await pane.find({ key: 'resume-theirs' })).toBeUndefined()
+  await pane.press({ key: 'resume-command-theirs' })
+  expect(host.copied).toEqual([`cd '/work/it'\\''s other' && claude --resume 'session-0'`])
 })
 
 test('asking about ticked cards while that ask is being answered keeps the ticks', async ($, on) => {

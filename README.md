@@ -31,7 +31,14 @@ claude plugin disable bookmarks@claude-mod-bookmarks
 3. Open the list with `/bookmarks`.
 4. Click a card's text to jump to the original message.
 
-Jumping works only for messages Claude Code still keeps drawn in the current session. Otherwise the mod tells you it can't jump.
+A card from another session, under **All**, first asks whether to resume that session:
+
+- **Resume and jump** swaps the conversation in this terminal for that session, then goes to the message. The one you leave is saved, as with `/resume`. This does not work while Claude is answering.
+- **Copy command** copies a command that resumes the session in another terminal, so this one stays as it is. Click the card again there to jump.
+
+A session started in another folder offers only **Copy command**, because Claude Code can swap only between sessions started in the same folder.
+
+If Claude Code no longer has the session or the message, the mod says so.
 
 ## Commands
 
@@ -67,7 +74,7 @@ Claude Code deletes a mod's stored data when no session has used it for [`cleanu
 
 ### Bringing bookmarks over
 
-The saved format is the original mod's plus the session a bookmark was saved in, and either mod can read the other's. Bookmarks made with the original have no session recorded: they appear only under **All**. Pins made there have no effect here, but stay in the file. Also, Claude Code keeps a separate file for each way a mod is loaded. The names below were observed with Claude Code 2.1.358 and are not documented:
+The saved format is the original mod's plus the session a bookmark was saved in and the folder that was started in, and either mod can read the other's. Bookmarks made with the original have no session recorded: they appear only under **All**. Pins made there have no effect here, but stay in the file. Also, Claude Code keeps a separate file for each way a mod is loaded. The names below were observed with Claude Code 2.1.358 and are not documented:
 
 | Loaded as | File in `~/.claude/plugins/store/` |
 | --- | --- |

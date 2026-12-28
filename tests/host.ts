@@ -42,6 +42,8 @@ export const createHost = (on: On, { stored, messages = [] }: World = {}) => {
     isStoreBroken: false,
     /** The session the person is in; `/clear` and `/resume` change it. */
     sessionId: SESSION,
+    /** Where the shell is; Claude's `cd` moves it, not the folder the session was started in. */
+    cwd: CWD,
     commands: [] as string[],
     toasts: [] as string[],
     prompts: [] as string[],
@@ -60,7 +62,8 @@ export const createHost = (on: On, { stored, messages = [] }: World = {}) => {
   }
 
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('session.cwd', () => ({ value: CWD }))
+  on('session.cwd', () => ({ value: host.cwd }))
+  on('session.root', () => ({ value: CWD }))
   on('session.id', () => ({ value: host.sessionId }))
   on('session.messages', () => ({ value: messages.map(m => ({ ...m, toolUses: [] })) }))
   on('command.register', (_, e) => {

@@ -8,6 +8,8 @@ export type Bookmark = {
   text: string
   note: string
   cwd: string
+  /** The folder its session was started in, which `cwd` may be beneath; absent on bookmarks saved before this was recorded. */
+  root?: string
   /** The session it was saved in; absent on bookmarks saved before this was recorded. */
   sessionId?: string
   savedAt: number
@@ -36,7 +38,8 @@ declare module 'claude-code' {
     /**
      * `tab` is whose bookmarks the pane lists: this session's or all; `filter` is the tag the pane shows ('' for all); `selecting` enables bulk selection;
      * `selected` holds the checked ids; `expanded` is the card showing its action menu; `collapsed` the group headings
-     * folded shut; `editing` the open name field: `group:<bookmark id>`, `selection` or `rename:<group>`.
+     * folded shut; `editing` the open name field: `group:<bookmark id>`, `selection` or `rename:<group>`; or
+     * `resume:<bookmark id>`, the question asked before resuming another session.
      */
     bookmarks: {
       list: Bookmark[]
