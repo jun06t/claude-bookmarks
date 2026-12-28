@@ -36,7 +36,7 @@ export const register: Register = (on, options) => {
   const preview = createSelectionPreview()
   registerSelectionPreview(on, preview, transcript, fun)
   registerAskLocks(on)
-  registerPane(on, transcript, fun)
+  registerPane(on, transcript, preview, fun)
 
   on('session.start', async ($, e, next) => {
     transcript.clear()

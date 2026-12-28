@@ -4,9 +4,10 @@ import type { Elements, EngineInterface, On, RenderElement, RenderSurface } from
 import type { Bookmark, BusyAsk } from '../types'
 import { ASKS, askOnce, askPrompt, GROUP_ASKS, groupPrompt, isBusy, readBusy } from './asks'
 import { ago, colorOf, copyTextOf, groupName, groupsOf, labelOf, show, tagLabel, tagsOf, withGroup, withNextColor, wrapLines } from './bookmark'
-import { jumpTo } from './jump'
+import { jumpOnceDrawn, jumpTo, resumeCommand, resumeSession } from './jump'
 import type { Transcript } from './jump'
-import { changeBookmarks, moveToGroup, readBookmarks, save } from './store'
+import type { SelectionPreview } from './selection'
+import { changeBookmarks, loadBookmarks, moveToGroup, readBookmarks, save } from './store'
 
 export const PANE = 'bookmarks'
 const SHOWN = 50
@@ -45,7 +46,10 @@ type View = {
   asking: readonly BusyAsk[]
   folded: readonly string[]
   naming: string
+  /** Whether it was saved in another session: its message is not in this conversation. */
+  isElsewhere: (b: Bookmark) => boolean
   jump: (b: Bookmark) => Promise<void>
+  resume: (b: Bookmark) => Promise<void>
   fun: boolean
 }
 
@@ -253,6 +257,35 @@ const cardMenu = ($: EngineInterface, view: View, b: Bookmark) => {
   )
 }
 
+/** Asked before leaving this conversation for the one a card was saved in. */
+const resumePrompt = ($: EngineInterface, view: View, b: Bookmark) => {
+  const { Box, Text, Button } = view.elements
+  const isHere = b.cwd === view.here
+  const copyCommand = async ({ surface }: { surface: RenderSurface }) => {
+    const done = await $.ui.copy({ text: resumeCommand(b.cwd, b.sessionId ?? ''), surface })
+    $.ui.toast(done.isCopied ? 'Copied. Run it in a shell to resume that session' : `Couldn't copy: ${done.reason}`)
+  }
+  return (
+    <Box flexDirection="column" paddingLeft={1}>
+      <Text dimColor>{isHere ? 'Saved in another session.' : 'Saved in another project.'}</Text>
+      <Box flexDirection="row" columnGap={2}>
+        {isHere ? (
+          <Button key={`resume-${b.id}`} plain onPress={() => view.resume(b)}>
+            <Text color="cyan">Resume it and jump</Text>
+          </Button>
+        ) : (
+          <Button key={`resume-command-${b.id}`} plain onPress={copyCommand}>
+            <Text color="cyan">Copy resume command</Text>
+          </Button>
+        )}
+        <Button key={`resume-cancel-${b.id}`} plain onPress={() => stopEditing($)}>
+          <Text dimColor>Cancel</Text>
+        </Button>
+      </Box>
+    </Box>
+  )
+}
+
 /** One bookmark: its text jumps to the message, × removes it, … opens the menu, a checkbox stands in for both while selecting. */
 const card = ($: EngineInterface, view: View, b: Bookmark, width: number) => {
   const { Box, Text, Button } = view.elements
@@ -260,7 +293,8 @@ const card = ($: EngineInterface, view: View, b: Bookmark, width: number) => {
   const color = colorOf(b)
   const isPicked = view.picked.includes(b.id)
   const isOpen = !isSelecting && b.id === view.openId
-  const jump = () => view.jump(b)
+  const resumeId = `resume:${b.id}`
+  const jump = () => (view.isElsewhere(b) ? toggleEditing($, resumeId) : view.jump(b))
   const toggleMenu = async () => {
     await update($, expanded, id => (id === b.id ? '' : b.id))
     await stopEditing($)
@@ -322,6 +356,7 @@ const card = ($: EngineInterface, view: View, b: Bookmark, width: number) => {
             </Text>
           </Button>,
         )}
+      {isEditing(view.naming, resumeId) && resumePrompt($, view, b)}
       {isOpen && cardMenu($, view, b)}
     </Box>
   )
@@ -438,7 +473,7 @@ const emptyPane = ({ Box, Text }: Elements[RenderSurface], title: string) => (
   </Box>
 )
 
-export function registerPane(on: On, transcript: Transcript, fun: boolean) {
+export function registerPane(on: On, transcript: Transcript, preview: SelectionPreview, fun: boolean) {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const elements = $.ui.resolve(e)
     const { Box, Text, Button } = elements
@@ -463,7 +498,17 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
       asking: await readBusy($),
       folded: await read($, collapsed),
       naming: await read($, editing),
+      // One without a recorded session predates that; its message may still be here.
+      isElsewhere: b => b.sessionId !== undefined && !isOwn(b),
       jump: b => jumpTo($, transcript.rowOf(b, sessionId)),
+      resume: async b => {
+        const target = b.sessionId ?? sessionId
+        if (!(await resumeSession($, target))) return
+        // The mod's own `session.load` hook does not hear a swap the mod makes, so what it does is done here.
+        preview.dismiss()
+        await loadBookmarks($)
+        await jumpOnceDrawn($, transcript, b, target)
+      },
       fun,
     }
     const { groups, isSelecting } = view

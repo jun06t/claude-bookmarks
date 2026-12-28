@@ -31,7 +31,12 @@ claude plugin disable bookmarks@claude-mod-bookmarks
 3. Open the list with `/bookmarks`.
 4. Click a card's text to jump to the original message.
 
-Jumping works only for messages Claude Code still keeps drawn in the current session. Otherwise the mod tells you it can't jump.
+A card from another session, under **All**, first asks whether to resume that session:
+
+- **Same project**: **Resume it and jump** swaps the conversation in this terminal for that session, then goes to the message. The one you leave is saved, as with `/resume`. This does not work while Claude is answering.
+- **Another project**: **Copy resume command** copies a command to run in a shell.
+
+If Claude Code no longer has the session or the message, the mod says so.
 
 ## Commands
 

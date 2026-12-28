@@ -4,6 +4,9 @@ import type { Bookmark } from '../types'
 import { squash } from './bookmark'
 
 const MAX_ROWS = 500
+// A resumed conversation is drawn a moment after it is loaded.
+const DRAW_TRIES = 20
+const DRAW_WAIT_MS = 150
 
 /** The messages drawn this session, so a bookmark can be traced back to the one it came from. */
 export const createTranscript = () => {
@@ -46,3 +49,33 @@ export async function jumpTo($: Screen, requestId: string | undefined) {
   const { deny } = await $.ui.scroll({ to: { requestId } }).catch(() => ({ deny: 'not supported here' }))
   if (deny !== undefined) $.ui.toast(`Can't jump to that message: ${deny}`)
 }
+
+/** Swaps the conversation for another session's, or says why it cannot. */
+export async function resumeSession($: Screen & { session: Pick<EngineInterface['session'], 'load'> }, sessionId: string) {
+  const { skip } = await $.session.load({ id: sessionId }).catch((error: unknown) => ({
+    skip: error instanceof Error ? error.message : String(error),
+  }))
+  if (skip !== undefined) $.ui.toast(`Can't resume that session: ${skip}`)
+  return skip === undefined
+}
+
+/** Jumps to a message of a conversation that has only just been resumed. */
+export async function jumpOnceDrawn(
+  $: Screen & { clock: Pick<EngineInterface['clock'], 'sleep'> },
+  transcript: Transcript,
+  b: Bookmark,
+  sessionId: string,
+) {
+  for (let tries = 0; tries < DRAW_TRIES; tries++) {
+    const requestId = transcript.rowOf(b, sessionId)
+    const moved = requestId ? await $.ui.scroll({ to: { requestId } }).catch(() => undefined) : undefined
+    if (moved && moved.deny === undefined) return
+    await $.clock.sleep(DRAW_WAIT_MS)
+  }
+  await jumpTo($, transcript.rowOf(b, sessionId))
+}
+
+const quoted = (text: string) => `'${text.replace(/'/g, "'\\''")}'`
+
+/** What to type in a shell to return to a session of another project. */
+export const resumeCommand = (cwd: string, sessionId: string) => `cd ${quoted(cwd)} && claude --resume ${quoted(sessionId)}`
