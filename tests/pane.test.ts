@@ -215,3 +215,37 @@ test('the star on a tool call saves the call, its result and the command to copy
   await row.press({ key: 'star-tool-1' })
   expect(host.saved()).toMatchObject([{ role: 'tool', tool: 'Bash', text: 'Bash: make test\n\nexit 2', copy: 'make test' }])
 })
+
+test('a card from another session does not jump to the same text in this one', async ($, on) => {
+  const host = createHost(on, { stored: [bookmark('theirs', { text: 'Done with that', sessionId: 'session-0' })] })
+  await startSession($)
+  await mountReply($, 'reply-1', 'Done with that')
+  const pane = await mountPane($)
+  await pane.press({ key: 'tab-all' })
+  await pane.press({ key: 'jump-theirs' })
+  expect(host.toasts).toEqual(["Can't jump: the original message is not available in this session"])
+})
+
+test('asking about ticked cards while that ask is being answered keeps the ticks', async ($, on) => {
+  const host = createHost(on, { stored: [bookmark('a'), bookmark('b')] })
+  await startSession($)
+  const pane = await mountPane($)
+  await pane.press({ key: 'toggle-multi-select' })
+  await pane.press({ key: 'pick-a' })
+  await pane.press({ key: 'group-connect' })
+  await pane.press({ key: 'pick-b' })
+  expect((await pane.find({ key: 'group-connect' }))?.text).toBe('Connect…')
+  await pane.press({ key: 'group-connect' })
+  expect(host.prompts).toHaveLength(1)
+  expect((await pane.find({ key: 'pick-b' }))?.text).toBe('☑')
+})
+
+test('a group named Ungrouped is apart from the cards in no group', async ($, on) => {
+  createHost(on, { stored: [bookmark('a', { group: 'Ungrouped' }), bookmark('b')] })
+  await startSession($)
+  const pane = await mountPane($)
+  expect(await pane.find({ key: 'rename-Ungrouped' })).toBeDefined()
+  await pane.press({ key: 'fold-Ungrouped' })
+  expect(await pane.find({ key: 'jump-a' })).toBeUndefined()
+  expect(await pane.find({ key: 'jump-b' })).toBeDefined()
+})

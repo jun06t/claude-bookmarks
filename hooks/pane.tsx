@@ -11,7 +11,8 @@ import { changeBookmarks, moveToGroup, readBookmarks, save } from './store'
 export const PANE = 'bookmarks'
 const SHOWN = 50
 const PREVIEW_LINES = 3
-const UNGROUPED = 'Ungrouped'
+// Not a name a group can have, so it never meets a group a person called "Ungrouped".
+const UNGROUPED = ''
 
 // What the pane remembers between drawings; types/index.d.ts says what each value means.
 const tab = atom({ plugin: 'bookmarks', key: 'tab' } as const, 'session')
@@ -354,7 +355,7 @@ const section = ($: EngineInterface, view: View, name: string, members: readonly
         <Button key={`fold-${name}`} plain onPress={() => update($, collapsed, names => toggled(names, name))}>
           <Text dimColor>{isFolded ? '▸ ' : '▾ '}</Text>
           <Text bold dimColor={!isNamed}>
-            {name}
+            {isNamed ? name : 'Ungrouped'}
           </Text>
           <Text dimColor>  {members.length}</Text>
         </Button>
@@ -392,19 +393,27 @@ const selectionBar = ($: EngineInterface, view: View, chosen: readonly Bookmark[
         <Text bold color="cyan">
           {chosen.length} selected
         </Text>
-        {Object.entries(GROUP_ASKS).map(([kind, { label, ask }]) => (
-          <Button
-            key={`group-${kind}`}
-            plain
-            onPress={async () => {
-              // Clear first, so a second click finds nothing selected.
-              await clearSelected($)
-              await askOnce($, `group-${kind}`, groupPrompt(chosen, ask))
-            }}
-          >
-            <Text color="cyan">{label}</Text>
-          </Button>
-        ))}
+        {Object.entries(GROUP_ASKS).map(([kind, { label, ask }]) => {
+          const key = `group-${kind}`
+          const isLocked = isBusy(view.asking, key, view.now)
+          return (
+            <Button
+              key={key}
+              plain
+              onPress={async () => {
+                // Its last ask is still being answered: this one would not be sent, so the ticks stay.
+                if (isBusy(await readBusy($), key, await $.clock.now())) return
+                // Clear first, so a second click finds nothing selected.
+                await clearSelected($)
+                await askOnce($, key, groupPrompt(chosen, ask))
+              }}
+            >
+              <Text color={isLocked ? undefined : 'cyan'} dimColor={isLocked} italic={isLocked}>
+                {isLocked ? `${label}…` : label}
+              </Text>
+            </Button>
+          )
+        })}
         <Button key="group-move" plain onPress={() => toggleEditing($, 'selection')}>
           <Text color="cyan">Group</Text>
         </Button>
@@ -471,7 +480,7 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
       asking: await readBusy($),
       folded: await read($, collapsed),
       naming: await read($, editing),
-      jump: b => jumpTo($, transcript.rowOf(b, here)),
+      jump: b => jumpTo($, transcript.rowOf(b, sessionId)),
       fun,
     }
     const { groups, isSelecting } = view
@@ -525,8 +534,8 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
     const cards =
       groups.length === 0
         ? shown.map(b => card($, view, b, width))
-        : [...groups, UNGROUPED].flatMap((name, i) => {
-            const members = shown.filter(b => (i < groups.length ? b.group === name : !b.group))
+        : [...groups, UNGROUPED].flatMap(name => {
+            const members = shown.filter(b => (b.group ?? UNGROUPED) === name)
             return members.length > 0 ? [section($, view, name, members, width)] : []
           })
 

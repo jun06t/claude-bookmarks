@@ -34,7 +34,7 @@ export const register: Register = (on, options) => {
   const fun = options.emoji !== false
   const transcript = createTranscript()
   const preview = createSelectionPreview()
-  registerSelectionPreview(on, preview, fun)
+  registerSelectionPreview(on, preview, transcript, fun)
   registerAskLocks(on)
   registerPane(on, transcript, fun)
 
@@ -81,7 +81,7 @@ export const register: Register = (on, options) => {
       await addBookmark($, { role: found.role, text: found.text, note })
       what = `${found.role === 'assistant' ? "Claude's" : 'your'} message`
     } else {
-      await saveSelection($, found, note)
+      await saveSelection($, transcript, found, note)
       preview.finish(found)
       $.ui.invalidate('ui.render')
     }
@@ -152,6 +152,7 @@ export const register: Register = (on, options) => {
   // `/clear`, `/resume` and `/branch` go on under another session id without a new `session.start`.
   on('session.load', async ($, e, next) => {
     const loaded = await next(e)
+    if (loaded.skip === undefined) preview.dismiss()
     await clearSelected($)
     $.ui.invalidate('ui.render')
     $.ui.invalidate('prompt.section')
