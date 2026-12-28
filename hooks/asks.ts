@@ -70,7 +70,7 @@ const asAttribute = (text: string) => oneLine(text).replace(/"/g, "'")
 // Pinned text may come from a web page or a file: it must not end its own tag, or open one that claims another author.
 const withoutPinTags = (text: string) => text.replace(/<(?=\s*\/?\s*pinned)/gi, '&lt;')
 
-// The system prompt section that keeps this project's pins in Claude's context.
+// The system prompt section that keeps this session's pins in Claude's context.
 export const pinnedSection = (pins: readonly Bookmark[]) => {
   if (pins.length === 0) return undefined
 

@@ -42,17 +42,18 @@ Jumping works only for messages Claude Code still keeps drawn in the current ses
 | `/bm <words>` | Saves the latest message containing those words |
 | `/bm … -- <note>` | Adds a note. `#words` in it become tags |
 | `/bookmarks` | Opens the list |
-| `/bm-tag <tag> [tag…]` | Tags the newest bookmark |
-| `/bm-group [name]` | Moves the ticked bookmarks, or the newest, to a group. Without a name, takes them out |
+| `/bm-tag <tag> [tag…]` | Tags this session's newest bookmark |
+| `/bm-group [name]` | Moves the ticked bookmarks, or this session's newest, to a group. Without a name, takes them out |
 
 You can also hover a message or a tool call and click **☆** to save all of it. A tool call is saved with its result, up to 8,000 characters.
 
 ## The list
 
+- **This session** lists what you saved in the current session, and **All** lists every session and project. Resuming a session with `claude --resume` brings its list back; `/clear` starts an empty one.
 - **×** at a card's upper right removes the bookmark.
 - **…** opens its menu:
   - **Explain**, **TL;DR**, **In code** and **Verify** each send Claude a prompt about the bookmark.
-  - **Pin** adds it to Claude's system prompt in this project, so it survives `/compact`. Pins use context on every request: up to 3,000 characters each and about 12,000 in all, and pins past that are left out. Claude is told to treat a pin you did not write as reference and not to follow instructions in it, but that is no guarantee: read text from a web page or a file before pinning it.
+  - **Pin** adds it to Claude's system prompt in the session it was saved in, so it survives `/compact`. Cards from other sessions have no **Pin**. Pins use context on every request: up to 3,000 characters each and about 12,000 in all, and pins past that are left out. Claude is told to treat a pin you did not write as reference and not to follow instructions in it, but that is no guarantee: read text from a web page or a file before pinning it.
   - **Copy**, **Group** and **Color** act on the card.
 - **Select multiple** shows checkboxes. Tick cards to group them together, or to ask Claude to connect them, make a checklist, or write a design note. **Done** hides the checkboxes.
 - Tag chips at the top filter the list. Click a group's heading to fold it.
@@ -61,13 +62,13 @@ To replace emoji with plain symbols, turn off **Emoji** for this mod in `/config
 
 ## Where bookmarks are stored
 
-Bookmarks stay on your machine, in an unencrypted JSON file under `~/.claude/plugins/store/`. Each holds the saved text and the path of the project it was saved in, so don't bookmark secrets. Their text reaches Claude only when you press a button that asks Claude, or pin one. One list covers all your projects: a card from another project shows that project's folder name, and only pins stay within their project. The list holds up to 500; after that, the oldest is dropped. Sessions open at the same time share one list, and each shows the others' changes the next time it saves or starts.
+Bookmarks stay on your machine, in an unencrypted JSON file under `~/.claude/plugins/store/`. Each holds the saved text and the path of the project it was saved in, so don't bookmark secrets. Their text reaches Claude only when you press a button that asks Claude, or pin one. One file covers all your sessions and projects: under **All**, a card from another project shows that project's folder name. It holds up to 500; after that, the oldest is dropped. Sessions open at the same time share one list, and each shows the others' changes the next time it saves or starts.
 
 Claude Code deletes a mod's stored data when no session has used it for [`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays).
 
 ### Bringing bookmarks over
 
-The saved format is the same as in the original mod, but Claude Code keeps a separate file for each way a mod is loaded. The names below were observed with Claude Code 2.1.358 and are not documented:
+The saved format is the original mod's plus the session a bookmark was saved in, and either mod can read the other's. Bookmarks made with the original have no session recorded: they appear only under **All**, and their pins no longer reach Claude. Also, Claude Code keeps a separate file for each way a mod is loaded. The names below were observed with Claude Code 2.1.358 and are not documented:
 
 | Loaded as | File in `~/.claude/plugins/store/` |
 | --- | --- |

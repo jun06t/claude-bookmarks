@@ -13,6 +13,12 @@ import { addBookmark, changeBookmarks, loadBookmarks, moveToGroup, readBookmarks
 // A slim sidebar on the right of the fullscreen transcript; the person's own drag still wins.
 const openPane = ($: EngineInterface) => $.ui.open({ id: PANE, title: 'Bookmarks', columns: 44 })
 
+/** The newest bookmark of this session: what the commands act on when no card is ticked. */
+const newestHere = async ($: EngineInterface) => {
+  const sessionId = await $.session.id()
+  return (await readBookmarks($)).findLast(b => b.sessionId === sessionId)
+}
+
 const GONE = 'That bookmark was removed in another session.'
 
 /** `me` → your last prompt, words → the latest message (either side) containing them, nothing → Claude's last reply. */
@@ -88,8 +94,8 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'bm-tag' }, async ($, e) => {
     const tags = toTags(e.args)
     if (tags.length === 0) return { text: 'Usage: /bm-tag <tag> [tag…], e.g. /bm-tag gotcha' }
-    const newest = (await readBookmarks($)).at(-1)
-    if (!newest) return { text: 'No bookmarks to tag yet.' }
+    const newest = await newestHere($)
+    if (!newest) return { text: 'No bookmarks in this session to tag yet.' }
 
     const saved = await changeBookmarks($, [newest.id], b => {
       const added = tags.filter(t => !tagsOf(b).includes(t))
@@ -103,8 +109,9 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'bm-group' }, async ($, e) => {
     const name = groupName(e.args)
     const ticked = await readSelected($)
-    const ids = ticked.length > 0 ? ticked : (await readBookmarks($)).slice(-1).map(b => b.id)
-    if (ids.length === 0) return { text: 'No bookmarks to group yet.' }
+    const newest = ticked.length > 0 ? undefined : await newestHere($)
+    const ids = newest ? [newest.id] : ticked
+    if (ids.length === 0) return { text: 'No bookmarks in this session to group yet.' }
 
     const moved = (await moveToGroup($, ids, name)).filter(b => ids.includes(b.id)).length
     await clearSelected($)
@@ -142,11 +149,20 @@ export const register: Register = (on, options) => {
     return star($, $.ui.resolve(e), e.requestId, toolBookmark(tool, input, output), drawn, () => openPane($), fun)
   })
 
-  // Keeps this project's pins in Claude's context.
+  // `/clear`, `/resume` and `/branch` go on under another session id without a new `session.start`.
+  on('session.load', async ($, e, next) => {
+    const loaded = await next(e)
+    await clearSelected($)
+    $.ui.invalidate('ui.render')
+    $.ui.invalidate('prompt.section')
+    return loaded
+  })
+
+  // Keeps this session's pins in Claude's context.
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
-    const here = await $.session.cwd()
-    const text = pinnedSection((await readBookmarks($)).filter(b => b.pinned && b.cwd === here))
+    const sessionId = await $.session.id()
+    const text = pinnedSection((await readBookmarks($)).filter(b => b.pinned && b.sessionId === sessionId))
     if (text === undefined) return composed
     return { sections: [...composed.sections, { id: 'bookmarks:pins', text, scope: 'session' as const }] }
   })

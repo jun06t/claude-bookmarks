@@ -14,6 +14,7 @@ const PREVIEW_LINES = 3
 const UNGROUPED = 'Ungrouped'
 
 // What the pane remembers between drawings; types/index.d.ts says what each value means.
+const tab = atom({ plugin: 'bookmarks', key: 'tab' } as const, 'session')
 const filter = atom({ plugin: 'bookmarks', key: 'filter' } as const, '')
 const selected = atom({ plugin: 'bookmarks', key: 'selected' } as const, [])
 const selecting = atom({ plugin: 'bookmarks', key: 'selecting' } as const, false)
@@ -33,6 +34,10 @@ export function clearSelected($: EngineInterface) {
 type View = {
   elements: Elements[RenderSurface]
   here: string
+  /** Whether it was saved in this session. */
+  isOwn: (b: Bookmark) => boolean
+  /** Whether the open tab lists it. */
+  isListed: (b: Bookmark) => boolean
   now: number
   groups: readonly string[]
   picked: readonly string[]
@@ -194,16 +199,19 @@ const cardMenu = ($: EngineInterface, view: View, b: Bookmark) => {
     }
   })
 
-  const cardActions: Action[] = [
-    {
-      key: `pin-${b.id}`,
-      label: b.pinned ? 'Unpin' : 'Pin',
-      onPress: async () => {
-        await changeBookmarks($, [b.id], x => ({ ...x, pinned: !b.pinned }))
-        $.ui.invalidate('prompt.section')
-        $.ui.toast(show(fun, '📌', b.pinned ? 'Unpinned' : 'Pinned: Claude keeps it in context in this project'))
-      },
+  const pin: Action = {
+    key: `pin-${b.id}`,
+    label: b.pinned ? 'Unpin' : 'Pin',
+    onPress: async () => {
+      await changeBookmarks($, [b.id], x => ({ ...x, pinned: !b.pinned }))
+      $.ui.invalidate('prompt.section')
+      $.ui.toast(show(fun, '📌', b.pinned ? 'Unpinned' : 'Pinned: Claude keeps it in context in this session'))
     },
+  }
+
+  const cardActions: Action[] = [
+    // A pin works only in the session it was saved in.
+    ...(view.isOwn(b) ? [pin] : []),
     {
       key: `copy-${b.id}`,
       label: 'Copy',
@@ -363,8 +371,8 @@ const section = ($: EngineInterface, view: View, name: string, members: readonly
           mode: 'rename',
           current: name,
           canUngroup: false,
-          // By name, not by `members`: the pane may be filtered, and every card of the group moves.
-          apply: renamed => save($, all => all.map(b => (b.group === name ? withGroup(b, renamed) : b))),
+          // By name, not by `members`: a tag may be hiding some, and every card of the group in this tab moves.
+          apply: renamed => save($, all => all.map(b => (b.group === name && view.isListed(b) ? withGroup(b, renamed) : b))),
         })}
       {!isFolded && (
         <Box flexDirection="column" rowGap={1} paddingLeft={2}>
@@ -420,9 +428,9 @@ const selectionBar = ($: EngineInterface, view: View, chosen: readonly Bookmark[
   )
 }
 
-const emptyPane = ({ Box, Text }: Elements[RenderSurface], fun: boolean) => (
+const emptyPane = ({ Box, Text }: Elements[RenderSurface], title: string) => (
   <Box flexDirection="column" rowGap={1}>
-    <Text bold>{show(fun, '✨', 'No bookmarks yet')}</Text>
+    <Text bold>{title}</Text>
     <Box flexDirection="column">
       <Text dimColor>Hover a message or tool call and click ☆,</Text>
       <Text dimColor>or highlight text and type /bm.</Text>
@@ -442,14 +450,21 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
     const elements = $.ui.resolve(e)
     const { Box, Text, Button } = elements
     const all = await readBookmarks($)
-    if (all.length === 0) return emptyPane(elements, fun)
+    if (all.length === 0) return emptyPane(elements, show(fun, '✨', 'No bookmarks yet'))
 
     const here = await $.session.cwd()
+    const sessionId = await $.session.id()
+    const openTab = await read($, tab)
+    const isOwn = (b: Bookmark) => b.sessionId === sessionId
+    const isListed = (b: Bookmark) => openTab === 'all' || isOwn(b)
+    const listed = all.filter(isListed)
     const view: View = {
       elements,
       here,
+      isOwn,
+      isListed,
       now: await $.clock.now(),
-      groups: groupsOf(all),
+      groups: groupsOf(listed),
       picked: await readSelected($),
       isSelecting: await read($, selecting),
       openId: await read($, expanded),
@@ -464,17 +479,16 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
     const width = Math.max(20, (e.props.bodyColumns ?? e.viewport?.columns ?? 40) - 3)
 
     const counts = new Map<string, number>()
-    for (const t of all.flatMap(tagsOf)) counts.set(t, (counts.get(t) ?? 0) + 1)
+    for (const t of listed.flatMap(tagsOf)) counts.set(t, (counts.get(t) ?? 0) + 1)
     const tags = [...counts.keys()].sort()
     const current = tags.includes(active) ? active : ''
-    const matching = current === '' ? all : all.filter(b => tagsOf(b).includes(current))
+    const matching = current === '' ? listed : listed.filter(b => tagsOf(b).includes(current))
     const shown = matching.slice(-SHOWN).reverse()
-    const chosen = all.filter(b => view.picked.includes(b.id))
-    const pins = all.filter(b => b.pinned && b.cwd === here).length
+    const chosen = listed.filter(b => view.picked.includes(b.id))
+    const pins = all.filter(b => b.pinned && isOwn(b)).length
     const summary = [
-      `${all.length} bookmark${all.length === 1 ? '' : 's'}`,
       ...(groups.length > 0 ? [`${groups.length} group${groups.length === 1 ? '' : 's'}`] : []),
-      ...(pins > 0 ? [`${pins} pinned here`] : []),
+      ...(pins > 0 ? [`${pins} pinned`] : []),
     ].join(' · ')
 
     const toggleSelecting = async () => {
@@ -483,6 +497,22 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
       await update($, expanded, () => '')
       await stopEditing($)
     }
+    const openTabOf = (which: typeof openTab, label: string, count: number) => (
+      <Button
+        key={`tab-${which}`}
+        plain
+        onPress={async () => {
+          await update($, tab, () => which)
+          // What the other tab had ticked or open is out of sight now.
+          await clearSelected($)
+          await stopEditing($)
+        }}
+      >
+        <Text bold={openTab === which} underline={openTab === which} dimColor={openTab !== which}>
+          {label} {count}
+        </Text>
+      </Button>
+    )
     const chip = (key: string, tag: string, label: string) => (
       <Button key={key} plain onPress={() => update($, filter, () => tag)}>
         <Text bold={current === tag} underline={current === tag} dimColor={current !== tag}>
@@ -504,21 +534,25 @@ export function registerPane(on: On, transcript: Transcript, fun: boolean) {
       <Box flexDirection="column" rowGap={1}>
         <Box flexDirection="column">
           <Box flexDirection="row" flexWrap="wrap" justifyContent="space-between">
-            <Text dimColor>{summary}</Text>
+            <Box flexDirection="row" columnGap={2}>
+              {openTabOf('session', 'This session', all.filter(isOwn).length)}
+              {openTabOf('all', 'All', all.length)}
+            </Box>
             <Button key="toggle-multi-select" plain onPress={toggleSelecting}>
               <Text color="cyan">{isSelecting ? 'Done' : 'Select multiple'}</Text>
             </Button>
           </Box>
+          {summary !== '' && <Text dimColor>{summary}</Text>}
           {tags.length > 0 && (
             <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-              {chip('filter-all', '', 'All')}
+              {chip('filter-all', '', 'All tags')}
               {tags.map(t => chip(`filter-${t}`, t, `${tagLabel(fun, t)} ${counts.get(t) ?? 0}`))}
             </Box>
           )}
         </Box>
 
         {isSelecting && chosen.length > 0 && selectionBar($, view, chosen)}
-        {cards}
+        {listed.length === 0 ? emptyPane(elements, 'No bookmarks in this session yet') : cards}
         {matching.length > shown.length && <Text dimColor>+{matching.length - shown.length} older</Text>}
       </Box>
     )
