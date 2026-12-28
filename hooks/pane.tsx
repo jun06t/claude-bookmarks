@@ -23,6 +23,7 @@ const selecting = atom({ plugin: 'bookmarks', key: 'selecting' } as const, false
 const expanded = atom({ plugin: 'bookmarks', key: 'expanded' } as const, '')
 const collapsed = atom({ plugin: 'bookmarks', key: 'collapsed' } as const, [])
 const editing = atom({ plugin: 'bookmarks', key: 'editing' } as const, '')
+const older = atom({ plugin: 'bookmarks', key: 'older' } as const, [])
 
 export function readSelected($: EngineInterface) {
   return read($, selected)
@@ -56,6 +57,8 @@ type View = {
   openId: string
   asking: readonly BusyAsk[]
   folded: readonly string[]
+  /** The cards of a group ('' for no group) that are drawn: what `+N older` has brought in so far. */
+  drawnOf: (members: readonly Bookmark[], group: string) => readonly Bookmark[]
   naming: string
   /** Whether it was saved in another session: its message is not in this conversation. */
   isElsewhere: (b: Bookmark) => boolean
@@ -372,6 +375,22 @@ const card = ($: EngineInterface, view: View, b: Bookmark, width: number) => {
   )
 }
 
+/** Cards, newest first, and a button for more while there are any. */
+const cardList = ($: EngineInterface, view: View, members: readonly Bookmark[], group: string, width: number) => {
+  const { Text, Button } = view.elements
+  const drawn = view.drawnOf(members, group)
+  return [
+    ...drawn.map(b => card($, view, b, width)),
+    ...(members.length > drawn.length
+      ? [
+          <Button key={`older-${group}`} plain onPress={() => update($, older, names => [...names, group])}>
+            <Text color="cyan">+{members.length - drawn.length} older</Text>
+          </Button>,
+        ]
+      : []),
+  ]
+}
+
 /** One group's heading and, unless folded, its cards indented beneath it. */
 const section = ($: EngineInterface, view: View, name: string, members: readonly Bookmark[], width: number) => {
   const { Box, Text, Button } = view.elements
@@ -406,7 +425,7 @@ const section = ($: EngineInterface, view: View, name: string, members: readonly
         })}
       {!isFolded && (
         <Box flexDirection="column" rowGap={1} paddingLeft={2}>
-          {members.map(b => card($, view, b, width - 2))}
+          {cardList($, view, members, name, width - 2)}
         </Box>
       )}
     </Box>
@@ -496,6 +515,14 @@ export function registerPane(on: On, transcript: Transcript, preview: SelectionP
     const isOwn = (b: Bookmark) => b.sessionId === sessionId
     const isListed = (b: Bookmark) => openTab === 'all' || isOwn(b)
     const listed = all.filter(isListed)
+    const active = await read($, filter)
+    const counts = new Map<string, number>()
+    for (const t of listed.flatMap(tagsOf)) counts.set(t, (counts.get(t) ?? 0) + 1)
+    const tags = [...counts.keys()].sort()
+    const current = tags.includes(active) ? active : ''
+    const matching = (current === '' ? listed : listed.filter(b => tagsOf(b).includes(current))).toReversed()
+    const newest = new Set(matching.slice(0, SHOWN))
+    const more = await read($, older)
     const view: View = {
       elements,
       here,
@@ -507,6 +534,8 @@ export function registerPane(on: On, transcript: Transcript, preview: SelectionP
       openId: await read($, expanded),
       asking: await readBusy($),
       folded: await read($, collapsed),
+      drawnOf: (members, group) =>
+        members.slice(0, members.filter(b => newest.has(b)).length + SHOWN * more.filter(name => name === group).length),
       naming: await read($, editing),
       // One without a recorded session predates that; its message may still be here.
       isElsewhere: b => b.sessionId !== undefined && !isOwn(b),
@@ -521,15 +550,8 @@ export function registerPane(on: On, transcript: Transcript, preview: SelectionP
       fun,
     }
     const { groups, isSelecting } = view
-    const active = await read($, filter)
     const width = Math.max(20, (e.props.bodyColumns ?? e.viewport?.columns ?? 40) - 3)
 
-    const counts = new Map<string, number>()
-    for (const t of listed.flatMap(tagsOf)) counts.set(t, (counts.get(t) ?? 0) + 1)
-    const tags = [...counts.keys()].sort()
-    const current = tags.includes(active) ? active : ''
-    const matching = current === '' ? listed : listed.filter(b => tagsOf(b).includes(current))
-    const shown = matching.slice(-SHOWN).reverse()
     const chosen = listed.filter(b => view.picked.includes(b.id))
     const summary = groups.length > 0 ? `${groups.length} group${groups.length === 1 ? '' : 's'}` : ''
 
@@ -556,7 +578,16 @@ export function registerPane(on: On, transcript: Transcript, preview: SelectionP
       </Button>
     )
     const chip = (key: string, tag: string, label: string) => (
-      <Button key={key} plain onPress={() => update($, filter, () => tag)}>
+      <Button
+        key={key}
+        plain
+        onPress={async () => {
+          await update($, filter, () => tag)
+          // A ticked card may be out of sight now.
+          await clearSelected($)
+          await stopEditing($)
+        }}
+      >
         <Text bold={current === tag} underline={current === tag} dimColor={current !== tag}>
           {label}
         </Text>
@@ -566,9 +597,9 @@ export function registerPane(on: On, transcript: Transcript, preview: SelectionP
     // Until the first group is made, the pane is a plain list with no headings.
     const cards =
       groups.length === 0
-        ? shown.map(b => card($, view, b, width))
+        ? cardList($, view, matching, UNGROUPED, width)
         : [...groups, UNGROUPED].flatMap(name => {
-            const members = shown.filter(b => (b.group ?? UNGROUPED) === name)
+            const members = matching.filter(b => (b.group ?? UNGROUPED) === name)
             return members.length > 0 ? [section($, view, name, members, width)] : []
           })
 
@@ -595,7 +626,6 @@ export function registerPane(on: On, transcript: Transcript, preview: SelectionP
 
         {isSelecting && chosen.length > 0 && selectionBar($, view, chosen)}
         {listed.length === 0 ? emptyPane(elements, 'No bookmarks in this session yet') : cards}
-        {matching.length > shown.length && <Text dimColor>+{matching.length - shown.length} older</Text>}
       </Box>
     )
   })

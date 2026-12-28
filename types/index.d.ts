@@ -40,6 +40,7 @@ declare module 'claude-code' {
      * `selected` holds the checked ids; `expanded` is the card showing its action menu; `collapsed` the group headings
      * folded shut; `editing` the open name field: `group:<bookmark id>`, `selection` or `rename:<group>`; or
      * `resume:<bookmark id>`, the question asked before resuming another session.
+     * `older` holds a group's name ('' for no group) once for each time its `+N older` was pressed.
      */
     bookmarks: {
       list: Bookmark[]
@@ -51,6 +52,7 @@ declare module 'claude-code' {
       busy: BusyAsk[]
       collapsed: string[]
       editing: string
+      older: string[]
     }
   }
 }

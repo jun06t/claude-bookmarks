@@ -3,27 +3,34 @@ import type { EngineInterface } from 'claude-code'
 import type { Bookmark } from '../types'
 import { squash } from './bookmark'
 
-const MAX_ROWS = 500
+const MAX_ROWS = 2000
 // A resumed conversation is drawn a moment after it is loaded.
 const DRAW_TRIES = 20
 const DRAW_WAIT_MS = 150
 
 /** The messages drawn this session, so a bookmark can be traced back to the one it came from. */
 export const createTranscript = () => {
-  const rows = new Map<string, { role: Bookmark['role']; key: string }>()
+  const rows = new Map<string, { role: Bookmark['role']; key: string; tool?: string }>()
+  const add = (rowId: string, row: { role: Bookmark['role']; key: string; tool?: string }) => {
+    rows.delete(rowId)
+    rows.set(rowId, row)
+    const [oldest] = rows.keys()
+    if (rows.size > MAX_ROWS && oldest !== undefined) rows.delete(oldest)
+  }
 
   return {
     clear: () => rows.clear(),
 
-    remember: (rowId: string, role: Bookmark['role'], text: string) => {
-      rows.delete(rowId)
-      rows.set(rowId, { role, key: squash(text) })
-      const [oldest] = rows.keys()
-      if (rows.size > MAX_ROWS && oldest !== undefined) rows.delete(oldest)
-    },
+    remember: (rowId: string, role: 'user' | 'assistant', text: string) => add(rowId, { role, key: squash(text) }),
 
-    /** Who wrote a drawn message. */
-    roleOf: (rowId: string) => rows.get(rowId)?.role,
+    /** `tool` is absent for a row of several tools. A tool call is only ever looked up by its row, so its text is not kept. */
+    rememberTool: (rowId: string, tool: string | undefined) => add(rowId, { role: 'tool', key: '', ...(tool ? { tool } : {}) }),
+
+    /** Whose a drawn row is and, for a tool call, which tool's. */
+    sourceOf: (rowId: string): Pick<Bookmark, 'role' | 'tool'> | undefined => {
+      const row = rows.get(rowId)
+      return row && { role: row.role, ...(row.tool ? { tool: row.tool } : {}) }
+    },
 
     // A whole message bookmarked with `/bm` records no row. It can still be found when exactly one drawn message has its text.
     rowOf: (b: Bookmark, sessionId: string) => {

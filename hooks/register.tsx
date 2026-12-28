@@ -67,9 +67,11 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // Bare `/bm` takes the highlighted passage first. Anything after ` -- ` becomes a note on the bookmark.
+  // Bare `/bm` takes the highlighted passage first. Anything after the first ` -- ` becomes a note on the bookmark.
   on('command.run', { command: 'bm' }, async ($, e) => {
-    const [query = '', note = ''] = e.args.split(/(?:^|\s+)--(?:\s+|$)/, 2).map(s => s.trim())
+    const dashes = /(?:^|\s+)--(?:\s+|$)/.exec(e.args)
+    const query = e.args.slice(0, dashes?.index).trim()
+    const note = dashes ? e.args.slice(dashes.index + dashes[0].length).trim() : ''
     const selection = query === '' ? await readSelection($) : undefined
     const found = selection ?? (await findMessage($, query))
     if (!found) {
@@ -145,8 +147,16 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     const drawn = await next(e)
     const { isRunning, tool, input, output } = e.props
+    transcript.rememberTool(e.requestId, tool)
     if (isRunning) return drawn
     return star($, $.ui.resolve(e), e.requestId, toolBookmark(tool, input, output), drawn, () => openPane($), fun)
+  })
+
+  // Calls folded into one row ("Ran 2 shell commands"). Text selected in it is reported under the row's own id.
+  on('ui.render', { component: 'ToolGroup' }, (_, e, next) => {
+    const tools = new Set(e.props.calls.map(call => call.tool))
+    transcript.rememberTool(e.requestId, tools.size === 1 ? [...tools][0] : undefined)
+    return next(e)
   })
 
   // `/clear`, `/resume` and `/branch` go on under another session id without a new `session.start`, and

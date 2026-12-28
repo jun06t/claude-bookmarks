@@ -22,6 +22,7 @@ describe('/bm', () => {
     { args: 'me', role: 'user', text: 'And the second call?', note: '' },
     { args: 'MIDDLEWARE', role: 'assistant', text: 'The middleware refreshes tokens hourly.', note: '' },
     { args: 'cookie -- #gotcha check this', role: 'user', text: 'Why does the cookie expire?', note: '#gotcha check this' },
+    { args: '-- use foo -- not bar', role: 'assistant', text: 'It reuses the first token.', note: 'use foo -- not bar' },
     { args: '-- #todo', role: 'assistant', text: 'It reuses the first token.', note: '#todo' },
   ]
   for (const { args, ...expected } of cases) {
