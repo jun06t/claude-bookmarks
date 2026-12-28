@@ -26,8 +26,8 @@ claude plugin disable bookmarks@claude-mod-bookmarks
 
 ## Save a passage and return to it
 
-1. Select text in the conversation with the mouse. A preview appears above the prompt, and stays when the highlight goes away.
-2. Click **Save** to keep exactly that passage, or **Cancel** to drop it. While the text is still selected, typing `/bm` saves it too.
+1. Select text in the conversation with the mouse. A preview appears above the prompt for about 2 seconds after you finish selecting.
+2. Click **Save** to keep exactly that passage, or **Cancel** to drop it. Typing `/bm` saves it too, even after the preview is gone, until you send another prompt or command.
 3. Open the list with `/bookmarks`.
 4. Click a card's text to jump to the original message.
 

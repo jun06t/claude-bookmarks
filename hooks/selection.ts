@@ -5,6 +5,9 @@ import type { Transcript } from './jump'
 import { addBookmark } from './store'
 
 const POLL_MS = 400
+// Claude Code goes on reporting a selection after a click elsewhere or Esc took it off the screen, and
+// tells mods of neither. So the preview leaves by itself; `/bm` can still save the passage.
+const PREVIEW_MS = 2_000
 
 export type Selection = { text: string; requestId?: string }
 
@@ -71,7 +74,7 @@ export const createSelectionPreview = () => {
       if (saving === selection) shown = selection
     },
 
-    /** Takes everything down when the conversation is swapped: what was highlighted belongs to the one before. */
+    /** Takes down whatever is on show or being saved: its time is up, or the conversation was swapped. */
     dismiss: () => {
       handled = shown ?? handled
       shown = saving = undefined
@@ -91,8 +94,14 @@ let poll: ReturnType<EngineInterface['clock']['every']> | undefined
 export function watchSelection($: EngineInterface, preview: SelectionPreview) {
   poll?.cancel()
   preview.clear()
+  let shownAt = 0
   poll = $.clock.every(POLL_MS, async () => {
-    if (preview.follow(await readSelection($))) $.ui.invalidate('ui.render')
+    const isNew = preview.follow(await readSelection($))
+    const now = await $.clock.now()
+    if (isNew) shownAt = now
+    const isOver = preview.current() !== undefined && now - shownAt >= PREVIEW_MS
+    if (isOver) preview.dismiss()
+    if (isNew || isOver) $.ui.invalidate('ui.render')
   })
 }
 

@@ -42,6 +42,25 @@ describe('selecting a passage', () => {
     expect(host.saved().map(b => b.text)).toEqual([long])
   })
 
+  test('leaves by itself after 2 seconds, counted from the newest passage, and /bm can still save it', async ($, on) => {
+    const host = createHost(on, { messages: [{ role: 'assistant', text: REPLY }] })
+    await startSession($)
+    const preview = await mountPreview($)
+    const isShown = async () => (await preview.find({ key: 'bookmark-save-selection' })) !== undefined
+    host.highlight = { text: 'an earlier passage' }
+    await host.clock.advance(1_600)
+    host.highlight = { text: PASSAGE }
+    await host.clock.advance(1_600)
+    expect(await isShown()).toBe(true)
+    await host.clock.advance(1_200)
+    expect(await isShown()).toBe(false)
+    // Claude Code still reports it: it must not come back.
+    await host.clock.advance(3_000)
+    expect(await isShown()).toBe(false)
+    await runCommand($, 'bm')
+    expect(host.saved().map(b => b.text)).toEqual([PASSAGE])
+  })
+
   test('follows the newest highlight', async ($, on) => {
     const host = createHost(on)
     await startSession($)
