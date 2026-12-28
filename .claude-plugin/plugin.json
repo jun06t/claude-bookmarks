@@ -1,19 +1,19 @@
 {
   "name": "bookmarks",
+  "displayName": "Claude Bookmarks",
   "version": "0.5.0",
-  "description": "Bookmark what you or Claude said, see them in a side pane, and act on them: explain, TL;DR, find in code, verify, remember, pin into context, group",
+  "description": "Select a passage of a Claude reply, save it, and jump back to it later from a list. Also tag, group, pin, explain and verify what you saved",
   "author": {
-    "name": "thrishma",
-    "url": "https://github.com/thrishma"
+    "name": "jun06t",
+    "url": "https://github.com/jun06t"
   },
-  "repository": "https://github.com/thrishma/claude-mod-bookmarks",
+  "repository": "https://github.com/jun06t/claude-bookmarks",
   "license": "MIT",
   "keywords": [
     "bookmarks",
-    "pins",
     "highlights",
-    "notes",
-    "memory"
+    "pins",
+    "notes"
   ],
   "types": "./types/index.d.ts",
   "userConfig": {
