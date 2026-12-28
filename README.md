@@ -20,8 +20,8 @@ Then type `/tui fullscreen`: selecting with the mouse and clicking need fullscre
 
 ## Save a passage and return to it
 
-1. Select text in the conversation with the mouse. A preview appears above the prompt and stays until you click **Save** or **Cancel**, or select something else. Clicking elsewhere does not close it, because Claude Code does not tell mods about that click.
-2. Click **Save** to keep exactly that passage and open the list, or **Cancel** to drop it. Typing `/bm` saves it too, until you send another prompt or command.
+1. Select text in one message with the mouse. A preview appears above the prompt and stays until you click **Save** or **Cancel**, or select in another place in the conversation. Clicking elsewhere does not close it, because Claude Code does not tell mods about that click.
+2. Click **Save** to keep exactly that passage and open the list, or **Cancel** to drop it. Typing `/bm` saves it too, until you send another prompt or command. For text across several messages, `/bm` is the only way, and its card cannot jump.
 3. To open the list at any other time, type `/bookmarks`.
 4. Click a card's text to jump to the original message.
 

@@ -55,8 +55,11 @@ export const createSelectionPreview = () => {
       const isSettled = isSame(highlighted, seen)
       seen = highlighted
       if (highlighted && isSame(highlighted, handled)) return false
+      // With no row it lies in the list, the prompt or across messages: there is no one message to return to.
+      // A handled passage scrolled far away loses its row too, and must still not come back.
+      if (highlighted && !highlighted.requestId && highlighted.text === handled?.text) return false
       handled = undefined
-      if (!highlighted || !isSettled || isSame(highlighted, shown)) return false
+      if (!highlighted?.requestId || !isSettled || isSame(highlighted, shown)) return false
       shown = highlighted
       saving = undefined
       return true
