@@ -26,10 +26,6 @@ export const ASKS = {
     label: 'Verify',
     ask: 'Verify this before I rely on it. Check each claim against the actual code, docs or state, and say which hold, which do not and which you could not check, with the evidence. Do not change anything.',
   },
-  remember: {
-    label: 'Remember',
-    ask: 'Save the durable lesson in this to your persistent memory, following your memory instructions: check for an existing memory to update first, and include the why and how to apply. If it only matters to this conversation, tell me that instead of saving it.',
-  },
 } as const
 
 const whoOf = (b: Bookmark) =>

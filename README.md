@@ -51,7 +51,7 @@ You can also hover a message or a tool call and click **☆** to save all of it.
 
 - **×** at a card's upper right removes the bookmark.
 - **…** opens its menu:
-  - **Explain**, **TL;DR**, **In code**, **Verify** and **Remember** each send Claude a prompt about the bookmark.
+  - **Explain**, **TL;DR**, **In code** and **Verify** each send Claude a prompt about the bookmark.
   - **Pin** adds it to Claude's system prompt in this project, so it survives `/compact`. Pins use context on every request: up to 3,000 characters each and about 12,000 in all, and pins past that are left out. Claude is told to treat a pin you did not write as reference and not to follow instructions in it, but that is no guarantee: read text from a web page or a file before pinning it.
   - **Copy**, **Group** and **Color** act on the card.
 - **Select multiple** shows checkboxes. Tick cards to group them together, or to ask Claude to connect them, make a checklist, or write a design note. **Done** hides the checkboxes.
