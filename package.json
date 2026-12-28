@@ -1,0 +1,21 @@
+{
+  "name": "claude-bookmarks",
+  "private": true,
+  "description": "Development tools for the Claude Bookmarks mod. The mod itself has no dependencies.",
+  "license": "MIT",
+  "scripts": {
+    "validate": "claude plugin validate .",
+    "test": "CLAUDE_CONFIG_DIR=\"$(mktemp -d)\" claude plugin test .",
+    "types": "node scripts/fetch-types.mjs",
+    "typecheck": "npm run --silent types && tsc -p .",
+    "whitespace": "git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "check": "npm run validate && npm run typecheck && npm test && npm run whitespace"
+  },
+  "devDependencies": {
+    "@anthropic-ai/claude-code": "2.1.353",
+    "typescript": "7.1.2"
+  },
+  "allowScripts": {
+    "@anthropic-ai/claude-code@2.1.353": true
+  }
+}
