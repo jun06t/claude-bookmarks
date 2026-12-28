@@ -34,10 +34,10 @@ describe('selecting a passage', () => {
     const host = createHost(on)
     await startSession($)
     const preview = await mountPreview($)
-    host.highlight = { text: 'not this' }
+    host.highlight = { text: 'not this', requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     await preview.press({ key: 'bookmark-dismiss-selection' })
-    host.highlight = { text: PASSAGE }
+    host.highlight = { text: PASSAGE, requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     host.isStoreBroken = true
     await preview.press({ key: 'bookmark-save-selection' })
@@ -80,14 +80,41 @@ describe('selecting a passage', () => {
     const host = createHost(on)
     await startSession($)
     const preview = await mountPreview($)
-    host.highlight = { text: PASSAGE }
+    host.highlight = { text: PASSAGE, requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     await preview.press({ key: 'bookmark-dismiss-selection' })
-    host.highlight = { text: 'both keys' }
+    host.highlight = { text: 'both keys', requestId: 'reply-1' }
     await host.clock.advance(POLL_MS)
-    host.highlight = { text: PASSAGE }
+    host.highlight = { text: PASSAGE, requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     expect(await preview.find({ key: 'bookmark-save-selection' })).toBeDefined()
+  })
+
+  test('text selected outside the conversation, as in the list, is not offered', async ($, on) => {
+    const host = createHost(on, { messages: [{ role: 'assistant', text: REPLY }] })
+    await startSession($)
+    const preview = await mountPreview($)
+    // Claude Code names no row for it.
+    host.highlight = { text: PASSAGE }
+    await host.clock.advance(SETTLE_MS)
+    expect(await preview.find({ key: 'bookmark-save-selection' })).toBeUndefined()
+    await runCommand($, 'bm')
+    expect(host.saved().map(b => b.text)).toEqual([PASSAGE])
+  })
+
+  test('a cancelled passage does not come back after its message was out of sight', async ($, on) => {
+    const host = createHost(on)
+    await startSession($)
+    const preview = await mountPreview($)
+    host.highlight = { text: PASSAGE, requestId: 'reply-1' }
+    await host.clock.advance(SETTLE_MS)
+    await preview.press({ key: 'bookmark-dismiss-selection' })
+    // Scrolled far away, the same selection is reported without its row.
+    host.highlight = { text: PASSAGE }
+    await host.clock.advance(SETTLE_MS)
+    host.highlight = { text: PASSAGE, requestId: 'reply-1' }
+    await host.clock.advance(SETTLE_MS)
+    expect(await preview.find({ key: 'bookmark-save-selection' })).toBeUndefined()
   })
 
   test('follows the newest highlight', async ($, on) => {
@@ -110,7 +137,7 @@ describe('selecting a passage', () => {
     await startSession($)
     const preview = await mountPreview($)
 
-    host.highlight = { text: 'second call miss' }
+    host.highlight = { text: 'second call miss', requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     await preview.press({ key: 'bookmark-save-selection' })
     expect(host.saved()).toMatchObject([{ role: 'user', text: 'second call miss' }])
@@ -228,13 +255,13 @@ describe('selecting a passage', () => {
     const preview = await mountPreview($)
     let answer = () => {}
 
-    host.highlight = { text: 'first passage' }
+    host.highlight = { text: 'first passage', requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     host.isStoreBroken = true
     host.holdNextAnswer = new Promise(resolve => (answer = resolve))
     const saving = preview.press({ key: 'bookmark-save-selection' })
     await host.clock.settle()
-    host.highlight = { text: 'second passage' }
+    host.highlight = { text: 'second passage', requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     await preview.press({ key: 'bookmark-dismiss-selection' })
     answer()
@@ -249,7 +276,7 @@ describe('selecting a passage', () => {
     const preview = await mountPreview($)
     let answer = () => {}
 
-    host.highlight = { text: PASSAGE }
+    host.highlight = { text: PASSAGE, requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     host.isStoreBroken = true
     host.holdNextAnswer = new Promise(resolve => (answer = resolve))
@@ -267,7 +294,7 @@ describe('selecting a passage', () => {
     const host = createHost(on)
     await startSession($)
     const preview = await mountPreview($)
-    host.highlight = { text: PASSAGE }
+    host.highlight = { text: PASSAGE, requestId: 'reply-1' }
     await host.clock.advance(SETTLE_MS)
     host.isListStuck = true
     await preview.press({ key: 'bookmark-save-selection' })
@@ -290,8 +317,8 @@ describe('selecting a passage', () => {
 test('a preview left from before /clear goes away, and its lingering highlight does not bring it back', async () => {
   const preview = createSelectionPreview()
   const settle = (text: string) => {
-    preview.follow({ text })
-    return preview.follow({ text })
+    preview.follow({ text, requestId: 'reply-1' })
+    return preview.follow({ text, requestId: 'reply-1' })
   }
   expect(settle(PASSAGE)).toBe(true)
   preview.dismiss()
@@ -299,7 +326,7 @@ test('a preview left from before /clear goes away, and its lingering highlight d
   expect(settle(PASSAGE)).toBe(false)
 
   // Nor one swapped away before it was put on show.
-  preview.follow({ text: 'just highlighted' })
+  preview.follow({ text: 'just highlighted', requestId: 'reply-1' })
   preview.dismiss()
   expect(settle('just highlighted')).toBe(false)
 
