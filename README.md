@@ -2,7 +2,11 @@
 
 A [Claude Code](https://claude.com/claude-code) mod for keeping the parts of a conversation you will want again. Select a passage of a reply, save it, and later jump from the list back to the message it came from.
 
+This is an unofficial, community-made mod. It is not made, endorsed or supported by Anthropic.
+
 ## Run it
+
+Tested with Claude Code 2.1.353 and 2.1.358 on macOS. Check yours with `claude --version`; older versions may not load it.
 
 ```sh
 git clone https://github.com/jun06t/claude-bookmarks.git
@@ -41,14 +45,14 @@ Jumping works only for messages Claude Code still keeps drawn in the current ses
 | `/bm-tag <tag> [tag…]` | Tags the newest bookmark |
 | `/bm-group [name]` | Moves the ticked bookmarks, or the newest, to a group. Without a name, takes them out |
 
-You can also hover a message or a tool call and click **☆** to save all of it.
+You can also hover a message or a tool call and click **☆** to save all of it. A tool call is saved with its result, up to 8,000 characters.
 
 ## The list
 
 - **×** at a card's upper right removes the bookmark.
 - **…** opens its menu:
   - **Explain**, **TL;DR**, **In code**, **Verify** and **Remember** each send Claude a prompt about the bookmark.
-  - **Pin** adds it to Claude's system prompt in this project, so it survives `/compact`. Pins use context on every request: up to 3,000 characters each and about 12,000 in all, and pins past that are left out.
+  - **Pin** adds it to Claude's system prompt in this project, so it survives `/compact`. Pins use context on every request: up to 3,000 characters each and about 12,000 in all, and pins past that are left out. Claude is told to treat a pin you did not write as reference and not to follow instructions in it, but that is no guarantee: read text from a web page or a file before pinning it.
   - **Copy**, **Group** and **Color** act on the card.
 - **Select multiple** shows checkboxes. Tick cards to group them together, or to ask Claude to connect them, make a checklist, or write a design note. **Done** hides the checkboxes.
 - Tag chips at the top filter the list. Click a group's heading to fold it.
@@ -57,7 +61,7 @@ To replace emoji with plain symbols, turn off **Emoji** for this mod in `/config
 
 ## Where bookmarks are stored
 
-Bookmarks stay on your machine, in a JSON file under `~/.claude/plugins/store/`. Their text reaches Claude only when you press a button that asks Claude, or pin one. The list holds up to 500; after that, the oldest is dropped. Sessions open at the same time share one list, and each shows the others' changes the next time it saves or starts.
+Bookmarks stay on your machine, in an unencrypted JSON file under `~/.claude/plugins/store/`. Each holds the saved text and the path of the project it was saved in, so don't bookmark secrets. Their text reaches Claude only when you press a button that asks Claude, or pin one. One list covers all your projects: a card from another project shows that project's folder name, and only pins stay within their project. The list holds up to 500; after that, the oldest is dropped. Sessions open at the same time share one list, and each shows the others' changes the next time it saves or starts.
 
 Claude Code deletes a mod's stored data when no session has used it for [`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays).
 
@@ -70,12 +74,15 @@ The saved format is the same as in the original mod, but Claude Code keeps a sep
 | The original, from its marketplace | `bookmarks_claude-mod-bookmarks-9c098777a17b.json` |
 | Either mod, with `--plugin-dir` | `bookmarks_inline-2b3395bbdcfb.json` |
 
-Bookmarks made with `--plugin-dir` therefore appear without any steps, and those made with the marketplace install do not. To bring the latter over, quit every Claude Code session and copy the file:
+Bookmarks made with `--plugin-dir` therefore appear without any steps, and those made with the marketplace install do not. To bring the latter over, quit every Claude Code session, back up the folder and copy the file:
 
 ```sh
-cd ~/.claude/plugins/store
+cp -R ~/.claude/plugins/store ~/bookmarks-backup &&
+cd ~/.claude/plugins/store &&
 cp -n bookmarks_claude-mod-bookmarks-9c098777a17b.json bookmarks_inline-2b3395bbdcfb.json
 ```
+
+The backup covers every mod's data. If you set `CLAUDE_CONFIG_DIR`, use that folder in place of `~/.claude`.
 
 `-n` keeps a destination file that already exists, so nothing is copied then. Look inside it first: if its `list` is empty, rename that file and run the command again. If it holds bookmarks, copying would replace them, as there is no merge.
 
