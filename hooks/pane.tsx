@@ -1,0 +1,526 @@
+import { atom, read, update } from 'claude-code'
+import type { Elements, EngineInterface, On, RenderElement, RenderSurface } from 'claude-code'
+
+import type { Bookmark, BusyAsk } from '../types'
+import { ASKS, askOnce, askPrompt, GROUP_ASKS, groupPrompt, isBusy, readBusy } from './asks'
+import { ago, colorOf, copyTextOf, groupName, groupsOf, labelOf, show, tagLabel, tagsOf, withGroup, withNextColor, wrapLines } from './bookmark'
+import { jumpTo } from './jump'
+import type { Transcript } from './jump'
+import { changeBookmarks, moveToGroup, readBookmarks, save } from './store'
+
+export const PANE = 'bookmarks'
+const SHOWN = 50
+const PREVIEW_LINES = 3
+const UNGROUPED = 'Ungrouped'
+
+// What the pane remembers between drawings; types/index.d.ts says what each value means.
+const filter = atom({ plugin: 'bookmarks', key: 'filter' } as const, '')
+const selected = atom({ plugin: 'bookmarks', key: 'selected' } as const, [])
+const selecting = atom({ plugin: 'bookmarks', key: 'selecting' } as const, false)
+const expanded = atom({ plugin: 'bookmarks', key: 'expanded' } as const, '')
+const collapsed = atom({ plugin: 'bookmarks', key: 'collapsed' } as const, [])
+const editing = atom({ plugin: 'bookmarks', key: 'editing' } as const, '')
+
+export function readSelected($: EngineInterface) {
+  return read($, selected)
+}
+
+export function clearSelected($: EngineInterface) {
+  return update($, selected, () => [])
+}
+
+/** What one drawing of the pane works from, read once at its start. */
+type View = {
+  elements: Elements[RenderSurface]
+  here: string
+  now: number
+  groups: readonly string[]
+  picked: readonly string[]
+  isSelecting: boolean
+  openId: string
+  asking: readonly BusyAsk[]
+  folded: readonly string[]
+  naming: string
+  jump: (b: Bookmark) => Promise<void>
+  fun: boolean
+}
+
+const toggled = (items: readonly string[], item: string) =>
+  items.includes(item) ? items.filter(x => x !== item) : [...items, item]
+
+// `editing` names the open field; a trailing NEW_NAME means its dropdown gave way to typing a new name.
+const NEW_NAME = '|new'
+const isEditing = (naming: string, what: string) => naming === what || naming === what + NEW_NAME
+const toggleEditing = ($: EngineInterface, what: string) => update($, editing, open => (isEditing(open, what) ? '' : what))
+const stopEditing = ($: EngineInterface) => update($, editing, () => '')
+
+/**
+ * Where a group name is chosen. With groups to choose from, a dropdown of them; `+ New group`, `Ungroup`
+ * and `Cancel` as buttons beneath it. A text field only for a new name, for a rename, or when there is no
+ * other group to pick. Where the surface has neither (mobile), the groups as buttons.
+ */
+const groupEditor = (
+  $: EngineInterface,
+  { elements, groups, naming }: View,
+  editor: {
+    /** What `editing` holds while this editor is open. */
+    what: string
+    key: string
+    mode: 'pick' | 'rename'
+    current: string
+    canUngroup: boolean
+    apply: (name: string) => Promise<unknown>
+  },
+) => {
+  const { Box, Text, Button } = elements
+  // Mobile has no text field: grouping there is /bm-group.
+  const Input = 'Input' in elements ? elements.Input : undefined
+  const Select = 'Select' in elements ? elements.Select : undefined
+  const { what, key, mode, current } = editor
+  const choose = async (name: string) => {
+    await editor.apply(groupName(name))
+    // Another card's editor may have been opened while this was saved.
+    await update($, editing, open => (isEditing(open, what) ? '' : open))
+  }
+  const others = groups.filter(name => name !== current)
+  const isTyping = mode === 'rename' || others.length === 0 || naming === what + NEW_NAME
+  // Always in sight beneath the field or dropdown: a terminal dropdown shows only its current option.
+  const ungroup = editor.canUngroup && (
+    <Button key={`${key}-ungroup`} plain onPress={() => choose('')}>
+      <Text color="red" dimColor>
+        Ungroup
+      </Text>
+    </Button>
+  )
+  const cancel = (
+    <Button key={`${key}-cancel`} plain onPress={() => stopEditing($)}>
+      <Text dimColor>Cancel</Text>
+    </Button>
+  )
+
+  if (isTyping && Input) {
+    return (
+      <Box key={key} flexDirection="column" paddingLeft={1}>
+        <Input
+          key={`${key}-name`}
+          label={mode === 'rename' ? 'Rename ' : 'New group '}
+          placeholder="a name, e.g. Auth refactor"
+          value={mode === 'rename' ? current : ''}
+          submitLabel="Save"
+          autoFocus
+          onSubmit={choose}
+        />
+        <Box flexDirection="row" columnGap={2}>
+          {mode === 'pick' && others.length > 0 && (
+            <Button key={`${key}-back`} plain onPress={() => update($, editing, () => what)}>
+              <Text dimColor>Pick an existing group</Text>
+            </Button>
+          )}
+          {mode === 'pick' && ungroup}
+          {cancel}
+        </Box>
+      </Box>
+    )
+  }
+
+  if (Select) {
+    return (
+      <Box key={key} flexDirection="column" paddingLeft={1}>
+        <Select
+          key={`${key}-pick`}
+          label="Group "
+          autoFocus
+          options={others.map(name => ({ value: `g:${name}`, label: name }))}
+          onSelect={value => choose(value.slice(2))}
+        />
+        <Box flexDirection="row" columnGap={2}>
+          <Button key={`${key}-new`} plain onPress={() => update($, editing, () => what + NEW_NAME)}>
+            <Text color="cyan">+ New group</Text>
+          </Button>
+          {ungroup}
+          {cancel}
+        </Box>
+      </Box>
+    )
+  }
+
+  return (
+    <Box key={key} flexDirection="row" flexWrap="wrap" columnGap={2} paddingLeft={1}>
+      {others.map(name => (
+        <Button key={`${key}-to-${name}`} plain onPress={() => choose(name)}>
+          <Text color="cyan">{name}</Text>
+        </Button>
+      ))}
+      {ungroup}
+      {cancel}
+    </Box>
+  )
+}
+
+const removeBookmark = async ($: EngineInterface, b: Bookmark, naming: string) => {
+  await save($, all => all.filter(x => x.id !== b.id))
+  await update($, selected, ids => ids.filter(id => id !== b.id))
+  await update($, expanded, id => (id === b.id ? '' : id))
+  if (isEditing(naming, `group:${b.id}`)) await stopEditing($)
+  if (b.pinned) $.ui.invalidate('prompt.section')
+}
+
+type Action = {
+  key: string
+  label: string
+  /** The row's first choice, drawn in the card's color. */
+  isLead?: boolean
+  /** Its ask is being answered: drawn dim with an ellipsis. */
+  isBusy?: boolean
+  onPress: (press: { surface: RenderSurface }) => unknown
+}
+
+/** What the … menu opens beneath a card. */
+const cardMenu = ($: EngineInterface, view: View, b: Bookmark) => {
+  const { Box, Text, Button } = view.elements
+  const { fun, now } = view
+  const color = colorOf(b)
+  const editorId = `group:${b.id}`
+
+  const asks: Action[] = Object.entries(ASKS).map(([kind, { label, ask }]) => {
+    const key = `${kind}-${b.id}`
+    return {
+      key,
+      label,
+      isLead: kind === 'explain',
+      isBusy: isBusy(view.asking, key, now),
+      // askOnce refuses a locked ask itself: a drawing can be older than the lock's timeout.
+      onPress: () => askOnce($, key, askPrompt(b, ask)),
+    }
+  })
+
+  const cardActions: Action[] = [
+    {
+      key: `pin-${b.id}`,
+      label: b.pinned ? 'Unpin' : 'Pin',
+      onPress: async () => {
+        await changeBookmarks($, [b.id], x => ({ ...x, pinned: !b.pinned }))
+        $.ui.invalidate('prompt.section')
+        $.ui.toast(show(fun, '📌', b.pinned ? 'Unpinned' : 'Pinned: Claude keeps it in context in this project'))
+      },
+    },
+    {
+      key: `copy-${b.id}`,
+      label: 'Copy',
+      onPress: async ({ surface }) => {
+        const done = await $.ui.copy({ text: copyTextOf(b), surface })
+        $.ui.toast(done.isCopied ? show(fun, '📋', 'Copied') : `Couldn't copy: ${done.reason}`)
+      },
+    },
+    { key: `regroup-${b.id}`, label: 'Group', onPress: () => toggleEditing($, editorId) },
+    { key: `color-${b.id}`, label: 'Color', onPress: () => changeBookmarks($, [b.id], withNextColor) },
+  ]
+
+  // One labelled row of actions, the card's bar running down beside it, the actions set to the right edge.
+  const actionRow = (key: string, label: string, actions: readonly Action[]) => (
+    <Box key={key} flexDirection="row">
+      <Text color={color}>▎</Text>
+      <Box width={5} flexShrink={0}>
+        <Text dimColor>{label}</Text>
+      </Box>
+      <Box flexDirection="row" flexWrap="wrap" flexGrow={1} justifyContent="flex-end" columnGap={1}>
+        {actions.flatMap((action, i) => [
+          ...(i > 0 ? [<Text key={`${action.key}-sep`} dimColor>·</Text>] : []),
+          <Button key={action.key} plain onPress={action.onPress}>
+            {action.isBusy ? (
+              <Text dimColor italic>
+                {action.label}…
+              </Text>
+            ) : (
+              <Text bold={action.isLead ?? false} color={action.isLead ? color : undefined}>
+                {action.label}
+              </Text>
+            )}
+          </Button>,
+        ])}
+      </Box>
+    </Box>
+  )
+
+  return (
+    <Box flexDirection="column">
+      {actionRow(`ask-${b.id}`, 'Ask', asks)}
+      {actionRow(`card-${b.id}`, 'Card', cardActions)}
+      {isEditing(view.naming, editorId) &&
+        groupEditor($, view, {
+          what: editorId,
+          key: `edit-${b.id}`,
+          mode: 'pick',
+          current: b.group ?? '',
+          canUngroup: b.group !== undefined,
+          apply: name => moveToGroup($, [b.id], name),
+        })}
+    </Box>
+  )
+}
+
+/** One bookmark: its text jumps to the message, × removes it, … opens the menu, a checkbox stands in for both while selecting. */
+const card = ($: EngineInterface, view: View, b: Bookmark, width: number) => {
+  const { Box, Text, Button } = view.elements
+  const { fun, here, now, isSelecting } = view
+  const color = colorOf(b)
+  const isPicked = view.picked.includes(b.id)
+  const isOpen = !isSelecting && b.id === view.openId
+  const jump = () => view.jump(b)
+  const toggleMenu = async () => {
+    await update($, expanded, id => (id === b.id ? '' : b.id))
+    await stopEditing($)
+  }
+  const meta = [
+    ago(now, b.savedAt),
+    ...(b.cwd !== here ? [b.cwd.split('/').pop() ?? ''] : []),
+    ...(b.pinned ? [fun ? '📌' : 'pinned'] : []),
+  ].join(' · ')
+  const bar = (key: string, body: RenderElement) => (
+    <Box key={key} flexDirection="row">
+      <Text color={color}>▎</Text>
+      {body}
+    </Box>
+  )
+
+  return (
+    <Box key={b.id} flexDirection="column">
+      <Box flexDirection="row" justifyContent="space-between">
+        <Box flexDirection="row">
+          <Text color={color}>▎</Text>
+          <Button key={`jump-${b.id}`} plain onPress={jump}>
+            <Text bold color={color}>
+              {labelOf(b, fun)}
+            </Text>
+            <Text dimColor> {meta}</Text>
+          </Button>
+        </Box>
+        {isSelecting ? (
+          <Button key={`pick-${b.id}`} plain onPress={() => update($, selected, ids => toggled(ids, b.id))}>
+            <Text color={isPicked ? 'cyan' : undefined} dimColor={!isPicked}>
+              {isPicked ? '☑' : '☐'}
+            </Text>
+          </Button>
+        ) : (
+          <Box flexDirection="row" columnGap={2} flexShrink={0}>
+            <Button key={`menu-${b.id}`} plain onPress={toggleMenu}>
+              <Text color={isOpen ? color : undefined}>…</Text>
+            </Button>
+            <Button key={`remove-${b.id}`} plain onPress={() => removeBookmark($, b, view.naming)}>
+              <Text color="red">×</Text>
+            </Button>
+          </Box>
+        )}
+      </Box>
+      {wrapLines(b.text, width, PREVIEW_LINES).map((line, i) =>
+        bar(
+          `line-${b.id}-${i}`,
+          <Button key={`jump-${b.id}-${i}`} plain onPress={jump}>
+            <Text wrap="truncate-end">{line}</Text>
+          </Button>,
+        ),
+      )}
+      {b.note !== '' &&
+        bar(
+          `note-${b.id}`,
+          <Button key={`jump-${b.id}-note`} plain onPress={jump}>
+            <Text dimColor italic wrap="truncate-end">
+              {tagsOf(b).reduce((text, t) => text.replace(t, tagLabel(fun, t)), b.note)}
+            </Text>
+          </Button>,
+        )}
+      {isOpen && cardMenu($, view, b)}
+    </Box>
+  )
+}
+
+/** One group's heading and, unless folded, its cards indented beneath it. */
+const section = ($: EngineInterface, view: View, name: string, members: readonly Bookmark[], width: number) => {
+  const { Box, Text, Button } = view.elements
+  const isFolded = view.folded.includes(name)
+  const isNamed = name !== UNGROUPED
+  const editorId = `rename:${name}`
+  return (
+    <Box key={`section-${name}`} flexDirection="column" rowGap={1}>
+      <Box flexDirection="row" justifyContent="space-between">
+        <Button key={`fold-${name}`} plain onPress={() => update($, collapsed, names => toggled(names, name))}>
+          <Text dimColor>{isFolded ? '▸ ' : '▾ '}</Text>
+          <Text bold dimColor={!isNamed}>
+            {name}
+          </Text>
+          <Text dimColor>  {members.length}</Text>
+        </Button>
+        {isNamed && (
+          <Button key={`rename-${name}`} plain onPress={() => toggleEditing($, editorId)}>
+            <Text dimColor>Rename</Text>
+          </Button>
+        )}
+      </Box>
+      {isEditing(view.naming, editorId) &&
+        groupEditor($, view, {
+          what: editorId,
+          key: `rename-${name}-editor`,
+          mode: 'rename',
+          current: name,
+          canUngroup: false,
+          // By name, not by `members`: the pane may be filtered, and every card of the group moves.
+          apply: renamed => save($, all => all.map(b => (b.group === name ? withGroup(b, renamed) : b))),
+        })}
+      {!isFolded && (
+        <Box flexDirection="column" rowGap={1} paddingLeft={2}>
+          {members.map(b => card($, view, b, width - 2))}
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+/** The line that acts on every ticked card. */
+const selectionBar = ($: EngineInterface, view: View, chosen: readonly Bookmark[]) => {
+  const { Box, Text, Button } = view.elements
+  return (
+    <Box flexDirection="column">
+      <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+        <Text bold color="cyan">
+          {chosen.length} selected
+        </Text>
+        {Object.entries(GROUP_ASKS).map(([kind, { label, ask }]) => (
+          <Button
+            key={`group-${kind}`}
+            plain
+            onPress={async () => {
+              // Clear first, so a second click finds nothing selected.
+              await clearSelected($)
+              await askOnce($, `group-${kind}`, groupPrompt(chosen, ask))
+            }}
+          >
+            <Text color="cyan">{label}</Text>
+          </Button>
+        ))}
+        <Button key="group-move" plain onPress={() => toggleEditing($, 'selection')}>
+          <Text color="cyan">Group</Text>
+        </Button>
+        <Button key="group-clear" plain onPress={() => clearSelected($)}>
+          <Text dimColor>Clear</Text>
+        </Button>
+      </Box>
+      {isEditing(view.naming, 'selection') &&
+        groupEditor($, view, {
+          what: 'selection',
+          key: 'selection-editor',
+          mode: 'pick',
+          current: '',
+          canUngroup: chosen.some(b => b.group !== undefined),
+          apply: async name => {
+            await moveToGroup($, chosen.map(b => b.id), name)
+            await clearSelected($)
+          },
+        })}
+    </Box>
+  )
+}
+
+const emptyPane = ({ Box, Text }: Elements[RenderSurface], fun: boolean) => (
+  <Box flexDirection="column" rowGap={1}>
+    <Text bold>{show(fun, '✨', 'No bookmarks yet')}</Text>
+    <Box flexDirection="column">
+      <Text dimColor>Hover a message or tool call and click ☆,</Text>
+      <Text dimColor>or highlight text and type /bm.</Text>
+    </Box>
+    <Box flexDirection="column">
+      <Text dimColor>/bm          Claude's last reply</Text>
+      <Text dimColor>/bm me       your last message</Text>
+      <Text dimColor>/bm -- #tag  with a tag or note</Text>
+      <Text dimColor>/bm-tag tag  tag the newest</Text>
+      <Text dimColor>/bm-group x  put it in group x</Text>
+    </Box>
+  </Box>
+)
+
+export function registerPane(on: On, transcript: Transcript, fun: boolean) {
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const elements = $.ui.resolve(e)
+    const { Box, Text, Button } = elements
+    const all = await readBookmarks($)
+    if (all.length === 0) return emptyPane(elements, fun)
+
+    const here = await $.session.cwd()
+    const view: View = {
+      elements,
+      here,
+      now: await $.clock.now(),
+      groups: groupsOf(all),
+      picked: await readSelected($),
+      isSelecting: await read($, selecting),
+      openId: await read($, expanded),
+      asking: await readBusy($),
+      folded: await read($, collapsed),
+      naming: await read($, editing),
+      jump: b => jumpTo($, transcript.rowOf(b, here)),
+      fun,
+    }
+    const { groups, isSelecting } = view
+    const active = await read($, filter)
+    const width = Math.max(20, (e.props.bodyColumns ?? e.viewport?.columns ?? 40) - 3)
+
+    const counts = new Map<string, number>()
+    for (const t of all.flatMap(tagsOf)) counts.set(t, (counts.get(t) ?? 0) + 1)
+    const tags = [...counts.keys()].sort()
+    const current = tags.includes(active) ? active : ''
+    const matching = current === '' ? all : all.filter(b => tagsOf(b).includes(current))
+    const shown = matching.slice(-SHOWN).reverse()
+    const chosen = all.filter(b => view.picked.includes(b.id))
+    const pins = all.filter(b => b.pinned && b.cwd === here).length
+    const summary = [
+      `${all.length} bookmark${all.length === 1 ? '' : 's'}`,
+      ...(groups.length > 0 ? [`${groups.length} group${groups.length === 1 ? '' : 's'}`] : []),
+      ...(pins > 0 ? [`${pins} pinned here`] : []),
+    ].join(' · ')
+
+    const toggleSelecting = async () => {
+      await update($, selecting, isOn => !isOn)
+      await clearSelected($)
+      await update($, expanded, () => '')
+      await stopEditing($)
+    }
+    const chip = (key: string, tag: string, label: string) => (
+      <Button key={key} plain onPress={() => update($, filter, () => tag)}>
+        <Text bold={current === tag} underline={current === tag} dimColor={current !== tag}>
+          {label}
+        </Text>
+      </Button>
+    )
+
+    // Until the first group is made, the pane is a plain list with no headings.
+    const cards =
+      groups.length === 0
+        ? shown.map(b => card($, view, b, width))
+        : [...groups, UNGROUPED].flatMap((name, i) => {
+            const members = shown.filter(b => (i < groups.length ? b.group === name : !b.group))
+            return members.length > 0 ? [section($, view, name, members, width)] : []
+          })
+
+    return (
+      <Box flexDirection="column" rowGap={1}>
+        <Box flexDirection="column">
+          <Box flexDirection="row" flexWrap="wrap" justifyContent="space-between">
+            <Text dimColor>{summary}</Text>
+            <Button key="toggle-multi-select" plain onPress={toggleSelecting}>
+              <Text color="cyan">{isSelecting ? 'Done' : 'Select multiple'}</Text>
+            </Button>
+          </Box>
+          {tags.length > 0 && (
+            <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+              {chip('filter-all', '', 'All')}
+              {tags.map(t => chip(`filter-${t}`, t, `${tagLabel(fun, t)} ${counts.get(t) ?? 0}`))}
+            </Box>
+          )}
+        </Box>
+
+        {isSelecting && chosen.length > 0 && selectionBar($, view, chosen)}
+        {cards}
+        {matching.length > shown.length && <Text dimColor>+{matching.length - shown.length} older</Text>}
+      </Box>
+    )
+  })
+}
