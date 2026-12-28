@@ -18,12 +18,6 @@ To try it without installing, clone the repository and run `claude --plugin-dir 
 
 Then type `/tui fullscreen`: selecting with the mouse and clicking need fullscreen mode.
 
-If you have the original [claude-mod-bookmarks](https://github.com/thrishma/claude-mod-bookmarks) installed, turn it off first. Both are named `bookmarks` and answer the same commands. See also [Bringing bookmarks over](#bringing-bookmarks-over).
-
-```sh
-claude plugin disable bookmarks@claude-mod-bookmarks
-```
-
 ## Save a passage and return to it
 
 1. Select text in the conversation with the mouse. A preview appears above the prompt and stays until you click **Save** or **Cancel**, or select something else. Clicking elsewhere does not close it, because Claude Code does not tell mods about that click.
@@ -73,29 +67,7 @@ Bookmarks stay on your machine, in an unencrypted JSON file under `~/.claude/plu
 
 Claude Code deletes a mod's stored data when no session has used it for [`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays).
 
-### Bringing bookmarks over
-
-The saved format is the original mod's plus the session a bookmark was saved in and the folder that was started in, and either mod can read the other's. Bookmarks made with the original have no session recorded: they appear only under **All**. Pins made there have no effect here, but stay in the file. Also, Claude Code keeps a separate file for each way a mod is loaded. The names below were observed with Claude Code 2.1.358 and are not documented:
-
-| Loaded as | File in `~/.claude/plugins/store/` |
-| --- | --- |
-| The original, from its marketplace | `bookmarks_claude-mod-bookmarks-9c098777a17b.json` |
-| This mod, installed | `bookmarks_claude-bookmarks-15ad022cc50d.json` |
-| Either mod, with `--plugin-dir` | `bookmarks_inline-2b3395bbdcfb.json` |
-
-Bookmarks made one way therefore do not appear when the mod is loaded another way. To bring them over, quit every Claude Code session, back up the folder and copy the file. From the original's marketplace install:
-
-```sh
-cp -R ~/.claude/plugins/store ~/bookmarks-backup &&
-cd ~/.claude/plugins/store &&
-cp -n bookmarks_claude-mod-bookmarks-9c098777a17b.json bookmarks_claude-bookmarks-15ad022cc50d.json
-```
-
-If yours were made with `--plugin-dir`, copy `bookmarks_inline-2b3395bbdcfb.json` instead.
-
-The backup covers every mod's data. If you set `CLAUDE_CONFIG_DIR`, use that folder in place of `~/.claude`.
-
-`-n` keeps a destination file that already exists, so nothing is copied then. Look inside it first: if its `list` is empty, rename that file and run the command again. If it holds bookmarks, copying would replace them, as there is no merge.
+Claude Code keeps a separate file for a mod loaded with `--plugin-dir`, so bookmarks you saved that way do not appear once the mod is installed.
 
 ## Development
 
