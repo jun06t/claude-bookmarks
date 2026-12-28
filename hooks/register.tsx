@@ -149,10 +149,12 @@ export const register: Register = (on, options) => {
     return star($, $.ui.resolve(e), e.requestId, toolBookmark(tool, input, output), drawn, () => openPane($), fun)
   })
 
-  // `/clear`, `/resume` and `/branch` go on under another session id without a new `session.start`.
+  // `/clear`, `/resume` and `/branch` go on under another session id without a new `session.start`, and
+  // empty `$.state` on the way.
   on('session.load', async ($, e, next) => {
     const loaded = await next(e)
     if (loaded.skip === undefined) preview.dismiss()
+    await loadBookmarks($)
     await clearSelected($)
     $.ui.invalidate('ui.render')
     return loaded
