@@ -20,27 +20,66 @@ export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 // The screen shows rendered markdown, the transcript holds the source: compare letters and digits only.
 export const squash = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
-// Word-wraps into at most `max` lines of `width`, the last ending in … when text is left over.
+// A character as a person sees it: an emoji or a letter with its accents may take several code points.
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const charactersOf = (text: string) => [...graphemes.segment(text)].map(s => s.segment)
+
+// What a terminal draws two columns wide: Chinese, Japanese and Korean, full-width forms and emoji. Half-width kana take one.
+const WIDE =
+  /^(?![\uFF61-\uFFDC])[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3001-\u303E\u30FB\u30FC\uFF01-\uFF60\uFFE0-\uFFE6\p{Emoji_Presentation}]|\uFE0F/u
+
+const columnsOf = (characters: readonly string[]) => characters.reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0)
+
+// The pieces a line may break between: each wide character, and each run of others up to a space.
+const piecesOf = (word: string) => {
+  const pieces: string[][] = []
+  let run: string[] | undefined
+  for (const c of charactersOf(word)) {
+    if (WIDE.test(c)) {
+      pieces.push([c])
+      run = undefined
+    } else if (run) run.push(c)
+    else pieces.push((run = [c]))
+  }
+  return pieces
+}
+
+// Wraps into at most `max` lines of `width` columns, the last ending in … when text is left over.
 export const wrapLines = (text: string, width: number, max: number) => {
-  const lines: string[] = []
-  let line = ''
-  for (const word of oneLine(text).split(' ')) {
-    const next = line ? `${line} ${word}` : word
-    if (next.length <= width) {
-      line = next
-      continue
+  const lines: string[][] = [[]]
+  let isCut = false
+  const put = (piece: readonly string[], isAfterSpace: boolean) => {
+    const line = lines.at(-1) ?? []
+    const added = isAfterSpace && line.length > 0 ? [' ', ...piece] : piece
+    if (columnsOf(line) + columnsOf(added) <= width) line.push(...added)
+    else if (line.length > 0 && lines.length === max) isCut = true
+    else if (line.length > 0) {
+      lines.push([])
+      put(piece, false)
+    } else {
+      // Wider than a whole line: fill this one and go on with the rest.
+      let fits = 1
+      while (columnsOf(piece.slice(0, fits + 1)) <= width) fits += 1
+      line.push(...piece.slice(0, fits))
+      if (fits < piece.length) put(piece.slice(fits), false)
     }
-    if (line) lines.push(line)
-    line = word.length > width ? word.slice(0, width) : word
-    if (lines.length === max) break
   }
-  if (line && lines.length < max) lines.push(line)
-  const isCut = lines.join(' ').length < oneLine(text).length
-  if (isCut && lines.length > 0) {
-    const last = lines.length - 1
-    lines[last] = `${(lines[last] ?? '').slice(0, Math.max(0, width - 1))}…`
+
+  // More than the lines can hold, even of emoji made of many code points: a long message costs no more to draw.
+  const enough = oneLine(text).slice(0, width * max * 12)
+  for (const word of enough.split(' ')) {
+    for (const [i, piece] of piecesOf(word).entries()) {
+      put(piece, i === 0)
+      if (isCut) break
+    }
+    if (isCut) break
   }
-  return lines.slice(0, max)
+  if (isCut) {
+    const last = lines.at(-1) ?? []
+    while (last.length > 0 && columnsOf(last) >= width) last.pop()
+    last.push('…')
+  }
+  return lines.map(line => line.join('')).filter(line => line !== '')
 }
 
 export const clip = (text: string, max: number) => {
