@@ -182,6 +182,18 @@ test('the star on a message saves it, and a second click removes it', async ($, 
   expect(host.saved()).toEqual([])
 })
 
+test('a star leaves the same text saved in another project alone', async ($, on) => {
+  const text = 'Keys must be stable'
+  const host = createHost(on, { stored: [bookmark('other', { text, cwd: '/work/other' })] })
+  await startSession($)
+  const reply = await mountReply($, 'reply-1', text)
+  expect((await reply.find({ key: 'star-reply-1' }))?.text).toBe('☆')
+  await reply.press({ key: 'star-reply-1' })
+  expect(host.saved()).toHaveLength(2)
+  await reply.press({ key: 'star-reply-1' })
+  expect(host.saved().map(b => b.id)).toEqual(['other'])
+})
+
 test('the star on a tool call saves the call, its result and the command to copy', async ($, on) => {
   const host = createHost(on)
   await startSession($)

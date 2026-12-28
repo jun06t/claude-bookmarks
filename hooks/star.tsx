@@ -15,7 +15,8 @@ export async function star(
   fun: boolean,
 ) {
   const rowKey = squash(row.text)
-  const found = (await readBookmarks($)).filter(b => marks(b, rowId, rowKey))
+  const here = await $.session.cwd()
+  const found = (await readBookmarks($)).filter(b => marks(b, rowId, rowKey, here))
   const [mark] = found
   const isMarked = mark !== undefined
   const color = mark ? colorOf(mark) : undefined
