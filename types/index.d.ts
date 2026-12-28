@@ -34,14 +34,15 @@ export type BusyAsk = {
 declare module 'claude-code' {
   interface PluginState {
     /**
-     * `filter` is the tag the pane shows ('' for all); `selected` the ids checked for Ask;
-     * `expanded` the card showing its actions ('' for the newest); `collapsed` the group headings
+     * `filter` is the tag the pane shows ('' for all); `selecting` enables bulk selection;
+     * `selected` holds the checked ids; `expanded` is the card showing its action menu; `collapsed` the group headings
      * folded shut; `editing` the open name field: `group:<bookmark id>`, `selection` or `rename:<group>`.
      */
     bookmarks: {
       list: Bookmark[]
       filter: string
       selected: string[]
+      selecting: boolean
       expanded: string
       busy: BusyAsk[]
       collapsed: string[]

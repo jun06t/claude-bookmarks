@@ -1,5 +1,14 @@
 # Bookmarks for Claude Code
 
+## Selection preview build
+
+This local build is based on upstream commit `219c49ce05aa93d53640da21c0adccc46cb8c489`.
+In a Claude Code terminal session with `/tui fullscreen`, select a passage to see a preview above the prompt. **Save** saves the full passage shown in the preview. **Cancel** dismisses it.
+
+Click a bookmark's text to jump to its original message. Use the upper-right **×** to remove it and **…** to open the action menu. **Select multiple** shows checkboxes for bulk actions, and **Done** exits that mode.
+
+Run with `claude --plugin-dir /path/to/claude-mod-bookmarks-selection`, using the path to this checkout. The existing `/bm` and `/bookmarks` commands are available in the same session.
+
 Bookmark anything you or Claude said in a [Claude Code](https://claude.com/claude-code) conversation (or a tool call: a diff, a failing command), keep the bookmarks in a side pane, and **act on them**: ask Claude to explain one further, summarize it, find it in the code, verify it, or save it to Claude's memory. **Pin** the ones that matter and Claude keeps them in context, even after `/compact`.
 
 <!-- Demo GIF goes here: ![Bookmarking a reply and asking Claude to explain it](docs/demo.gif) -->

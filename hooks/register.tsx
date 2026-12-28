@@ -14,6 +14,7 @@ const SHOWN = 50
 const list = atom({ plugin: 'bookmarks', key: 'list' } as const, [])
 const filter = atom({ plugin: 'bookmarks', key: 'filter' } as const, '')
 const selected = atom({ plugin: 'bookmarks', key: 'selected' } as const, [])
+const selecting = atom({ plugin: 'bookmarks', key: 'selecting' } as const, false)
 const expanded = atom({ plugin: 'bookmarks', key: 'expanded' } as const, '')
 const busy = atom({ plugin: 'bookmarks', key: 'busy' } as const, [] as BusyAsk[])
 const collapsed = atom({ plugin: 'bookmarks', key: 'collapsed' } as const, [] as string[])
@@ -130,6 +131,30 @@ const save = async ($: EngineInterface, fn: (all: Bookmark[]) => Bookmark[]) => 
   return next
 }
 
+type Selection = { text: string; requestId?: string }
+type BookmarkText = Pick<Bookmark, 'role' | 'text'>
+
+const bookmarkSelection = (selection: Selection, rows: readonly BookmarkText[]): BookmarkText => {
+  const key = squash(selection.text)
+  const source = key === '' ? undefined : rows.findLast(row => squash(row.text).includes(key))
+  return { role: source?.role ?? 'assistant', text: selection.text }
+}
+
+const addBookmark = async ($: EngineInterface, found: BookmarkText, note: string, rowId?: string) => {
+  const now = await $.clock.now()
+  const bookmark: Bookmark = {
+    id: `${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
+    role: found.role,
+    text: found.text,
+    note,
+    cwd: await $.session.cwd(),
+    savedAt: now,
+    ...(rowId ? { rowId } : {}),
+    color: nextColor(await read($, list)),
+  }
+  await save($, all => [...all, bookmark])
+}
+
 /**
  * `/bm` → what you highlighted with the mouse, else Claude's last reply. `/bm me` → your last prompt.
  * `/bm <words>` → the most recent message (either side) containing those words.
@@ -144,10 +169,8 @@ const pick = async ($: EngineInterface, args: string) => {
     // A surface that cannot report a selection should not break plain /bm.
     const selected = await $.ui.selection().catch(() => undefined)
     if (selected && selected.text.trim() !== '') {
-      const key = squash(selected.text)
-      const source = key === '' ? undefined : rows.findLast(m => squash(m.text).includes(key))
       return {
-        found: { role: source?.role ?? 'assistant', text: selected.text.trim() },
+        found: bookmarkSelection({ text: selected.text.trim() }, rows),
         rowId: selected.requestId,
         note,
         query,
@@ -385,8 +408,30 @@ const star = async (
 
 export const register: Register = (on, options) => {
   const fun = options.emoji !== false
+  let selectionTimer: ReturnType<EngineInterface['clock']['every']> | undefined
+  let lastSelection: Selection | undefined
+  let pendingSelection: Selection | undefined
+  let isSavingSelection = false
+  const renderedRows = new Map<string, BookmarkText>()
+  const rememberRenderedRow = (rowId: string, role: Bookmark['role'], text: string) => {
+    renderedRows.delete(rowId)
+    renderedRows.set(rowId, { role, text: squash(text) })
+    if (renderedRows.size > MAX) {
+      const oldest = renderedRows.keys().next()
+      if (!oldest.done) renderedRows.delete(oldest.value)
+    }
+  }
+  // A legacy bookmark can jump when its full text identifies a single rendered message.
+  const findRenderedRow = (bookmark: Bookmark, cwd: string) => {
+    if (bookmark.cwd !== cwd) return undefined
+    const text = squash(bookmark.text)
+    if (!text) return undefined
+    const matches = [...renderedRows].filter(([, row]) => row.role === bookmark.role && row.text === text)
+    return matches.length === 1 ? matches[0]?.[0] : undefined
+  }
 
   on('session.start', async ($, e, next) => {
+    renderedRows.clear()
     const held = await read($, list)
     if (held.length === 0) {
       const stored = await $.store.get(STORE_KEY)
@@ -413,7 +458,69 @@ export const register: Register = (on, options) => {
       immediate: true,
     })
 
+    selectionTimer?.cancel()
+    lastSelection = undefined
+    pendingSelection = undefined
+    // The host retains the last selection even after the highlight disappears.
+    // Poll it and redraw only when there is a new excerpt to show.
+    const timer = $.clock.every(400, async () => {
+      const selection = await $.ui.selection().catch(() => undefined)
+      if (selectionTimer !== timer) return
+      const text = selection?.text.trim()
+      if (!text) {
+        lastSelection = undefined
+        return
+      }
+      if (lastSelection?.text === text && lastSelection.requestId === selection?.requestId) return
+      lastSelection = pendingSelection = { text, requestId: selection?.requestId }
+      $.ui.invalidate('ui.render')
+    })
+    selectionTimer = timer
+
     return next(e)
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    const preview = pendingSelection
+    if (e.surface !== 'terminal' || !e.viewport?.isFullscreen || !preview) return next(e)
+
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const dismiss = () => {
+      if (pendingSelection !== preview) return
+      pendingSelection = undefined
+      $.ui.invalidate('ui.render')
+    }
+
+    return Box({
+      flexDirection: 'column',
+      children: [
+        Text({ wrap: 'truncate-end', children: [`Selection · ${clip(preview.text, 100)}`] }),
+        Box({
+          flexDirection: 'row',
+          children: [
+            Button({
+              key: 'bookmark-save-selection',
+              label: 'Save',
+              onPress: async () => {
+                if (pendingSelection !== preview || isSavingSelection) return
+                isSavingSelection = true
+                try {
+                  const rows = (await $.session.messages()).filter(row => isBookmarkable(row.text))
+                  await addBookmark($, bookmarkSelection(preview, rows), '', preview.requestId)
+                  dismiss()
+                  $.ui.toast(show(fun, '⭐', 'Bookmarked your selection'))
+                } catch {
+                  $.ui.toast('Could not save the selection')
+                } finally {
+                  isSavingSelection = false
+                }
+              },
+            }),
+            Button({ key: 'bookmark-dismiss-selection', label: 'Cancel', onPress: dismiss }),
+          ],
+        }),
+      ],
+    })
   })
 
   on('command.run', { command: 'bm' }, async ($, e) => {
@@ -422,18 +529,14 @@ export const register: Register = (on, options) => {
       return { text: query ? `No message found matching "${query}".` : 'Nothing to bookmark yet.' }
     }
 
-    const now = await $.clock.now()
-    const bookmark: Bookmark = {
-      id: `${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
-      role: found.role,
-      text: found.text,
-      note,
-      cwd: await $.session.cwd(),
-      savedAt: now,
-      ...(rowId ? { rowId } : {}),
-      color: nextColor(await read($, list)),
+    await addBookmark($, found, note, rowId)
+    if (isSelection) {
+      lastSelection = { text: found.text, requestId: rowId }
+      if (pendingSelection?.text === found.text && pendingSelection.requestId === rowId) {
+        pendingSelection = undefined
+        $.ui.invalidate('ui.render')
+      }
     }
-    await save($, all => [...all, bookmark])
     void $.ui.open(OPEN)
     $.ui.toast(show(fun, '⭐', isSelection ? 'Bookmarked your selection' : `Bookmarked ${found.role === 'assistant' ? "Claude's" : 'your'} message`))
 
@@ -475,12 +578,14 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const drawn = await next(e)
     if (!isBookmarkable(e.props.text)) return drawn
+    rememberRenderedRow(e.requestId, 'assistant', e.props.text)
     return star($, $.ui.resolve(e), e, 'assistant', e.props.text, drawn, undefined, fun)
   })
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const drawn = await next(e)
     if (e.props.origin.kind !== 'composer' || !isBookmarkable(e.props.text)) return drawn
+    rememberRenderedRow(e.requestId, 'user', e.props.text)
     return star($, $.ui.resolve(e), e, 'user', e.props.text, drawn, undefined, fun)
   })
 
@@ -532,6 +637,7 @@ export const register: Register = (on, options) => {
     const all = await read($, list)
     const active = await read($, filter)
     const picked = await read($, selected)
+    const multiSelect = await read($, selecting)
     const open = await read($, expanded)
     const asking = await read($, busy)
     const folded = await read($, collapsed)
@@ -565,7 +671,6 @@ export const register: Register = (on, options) => {
     const current = tags.includes(active) ? active : ''
     const matching = current === '' ? all : all.filter(b => tagsOf(b).includes(current))
     const shown = [...matching].reverse().slice(0, SHOWN)
-    const openId = shown.some(b => b.id === open) ? open : (shown[0]?.id ?? '')
     const chosen = all.filter(b => picked.includes(b.id))
     const pins = all.filter(b => b.pinned && b.cwd === here).length
     const groups = groupsOf(all)
@@ -578,6 +683,12 @@ export const register: Register = (on, options) => {
     const toggleEditing = (what: string) => update($, editing, now => (now === what || now === what + NEW_NAME ? '' : what))
     const stopEditing = () => update($, editing, () => '')
     const isEditing = (what: string) => naming === what || naming === what + NEW_NAME
+    const toggleMultiSelect = async () => {
+      await update($, selecting, enabled => !enabled)
+      await update($, selected, () => [])
+      await update($, expanded, () => '')
+      await stopEditing()
+    }
 
     /**
      * Where a group name is chosen. With groups to choose from, a dropdown of them; `+ New group`, `Ungroup`
@@ -621,7 +732,7 @@ export const register: Register = (on, options) => {
               label={mode === 'rename' ? 'Rename ' : 'New group '}
               placeholder="a name, e.g. Auth refactor"
               value={mode === 'rename' ? current : ''}
-              submitLabel="save"
+              submitLabel="Save"
               autoFocus
               onSubmit={value => void choose(value)}
             />
@@ -675,8 +786,8 @@ export const register: Register = (on, options) => {
     const card = (b: Bookmark, width: number) => {
       const color = colorOf(b)
       const isPicked = picked.includes(b.id)
-      const isOpen = b.id === openId
-      const lines = wrapLines(b.text, width, isOpen ? PREVIEW_LINES * 2 : PREVIEW_LINES)
+      const isOpen = !multiSelect && b.id === open
+      const lines = wrapLines(b.text, width, PREVIEW_LINES)
       const meta = [
         ago(now, b.savedAt),
         ...(b.cwd !== here ? [b.cwd.split('/').pop() ?? ''] : []),
@@ -689,8 +800,27 @@ export const register: Register = (on, options) => {
         </Box>
       )
 
-      // The whole card (header, text, note) opens it.
-      const openCard = () => update($, expanded, () => b.id)
+      const jump = async () => {
+        const rowId = b.rowId ?? findRenderedRow(b, here)
+        if (!rowId) {
+          $.ui.toast("Can't jump: the original message is not available in this session")
+          return
+        }
+        const moved = await $.ui.scroll({ to: { requestId: rowId } })
+          .catch(() => ({ deny: 'not supported here' }))
+        if ('deny' in moved) $.ui.toast(`Can't jump to that message: ${moved.deny}`)
+      }
+      const toggleMenu = async () => {
+        await update($, expanded, id => (id === b.id ? '' : b.id))
+        await stopEditing()
+      }
+      const remove = async () => {
+        await save($, all => all.filter(x => x.id !== b.id))
+        await update($, selected, ids => (ids ?? []).filter(x => x !== b.id))
+        await update($, expanded, id => id === b.id ? '' : id)
+        if (isEditing(`group:${b.id}`)) await stopEditing()
+        if (b.pinned) $.ui.invalidate('prompt.section')
+      }
 
       // One labelled row of actions, the card's bar running down beside it, the actions set to the right edge.
       const actionRow = (
@@ -699,9 +829,7 @@ export const register: Register = (on, options) => {
         items: {
           key: string
           label: string
-          tone: 'lead' | 'plain' | 'danger'
-          /** Drawn alone in place of the label. */
-          icon?: string
+          tone: 'lead' | 'plain'
           /** Its ask is being answered: drawn dim with an ellipsis. */
           isBusy?: boolean
           onPress: (press: { surface: RenderSurface }) => unknown
@@ -724,9 +852,9 @@ export const register: Register = (on, options) => {
                 ) : (
                   <Text
                     bold={item.tone === 'lead'}
-                    color={item.tone === 'lead' ? color : item.tone === 'danger' ? 'red' : undefined}
+                    color={item.tone === 'lead' ? color : undefined}
                   >
-                    {item.icon ?? item.label}
+                    {item.label}
                   </Text>
                 )}
               </Button>,
@@ -740,24 +868,34 @@ export const register: Register = (on, options) => {
           <Box flexDirection="row" justifyContent="space-between">
             <Box flexDirection="row">
               <Text color={color}>▎</Text>
-              <Button key={`open-${b.id}`} plain onPress={openCard}>
-                <Text dimColor>{isOpen ? '▾ ' : '▸ '}</Text>
+              <Button key={`jump-${b.id}`} plain onPress={jump}>
                 <Text bold color={color}>
                   {labelOf(b, fun)}
                 </Text>
                 <Text dimColor> {meta}</Text>
               </Button>
             </Box>
-            <Button key={`pick-${b.id}`} plain onPress={() => toggleOne(b.id)}>
-              <Text color={isPicked ? 'cyan' : undefined} dimColor={!isPicked}>
-                {isPicked ? '☑' : '☐'}
-              </Text>
-            </Button>
+            {multiSelect ? (
+              <Button key={`pick-${b.id}`} plain onPress={() => toggleOne(b.id)}>
+                <Text color={isPicked ? 'cyan' : undefined} dimColor={!isPicked}>
+                  {isPicked ? '☑' : '☐'}
+                </Text>
+              </Button>
+            ) : (
+              <Box flexDirection="row" columnGap={2} flexShrink={0}>
+                <Button key={`menu-${b.id}`} plain onPress={toggleMenu}>
+                  <Text color={isOpen ? color : undefined}>…</Text>
+                </Button>
+                <Button key={`remove-${b.id}`} plain onPress={remove}>
+                  <Text color="red">×</Text>
+                </Button>
+              </Box>
+            )}
           </Box>
           {lines.map((line, i) =>
             bar(
               `line-${b.id}-${i}`,
-              <Button key={`open-${b.id}-${i}`} plain onPress={openCard}>
+              <Button key={`jump-${b.id}-${i}`} plain onPress={jump}>
                 <Text wrap="truncate-end">{line}</Text>
               </Button>,
             ),
@@ -765,7 +903,7 @@ export const register: Register = (on, options) => {
           {b.note !== '' &&
             bar(
               `note-${b.id}`,
-              <Button key={`open-${b.id}-note`} plain onPress={openCard}>
+              <Button key={`jump-${b.id}-note`} plain onPress={jump}>
                 <Text dimColor italic wrap="truncate-end">
                   {tagsOf(b).reduce((text, t) => text.replace(t, tagLabel(fun, t)), b.note)}
                 </Text>
@@ -804,21 +942,6 @@ export const register: Register = (on, options) => {
                     $.ui.toast(done.isCopied ? show(fun, '📋', 'Copied') : `Couldn't copy: ${done.reason}`)
                   },
                 },
-                ...(b.rowId !== undefined
-                  ? [
-                      {
-                        key: `jump-${b.id}`,
-                        label: 'Jump',
-                        tone: 'plain' as const,
-                        onPress: async () => {
-                          const moved = await $.ui
-                            .scroll({ to: { requestId: b.rowId ?? '' } })
-                            .catch(() => ({ deny: 'not supported here' }))
-                          if ('deny' in moved) $.ui.toast(`Can't jump to that message: ${moved.deny}`)
-                        },
-                      },
-                    ]
-                  : []),
                 {
                   key: `regroup-${b.id}`,
                   label: 'Group',
@@ -837,18 +960,6 @@ export const register: Register = (on, options) => {
                         return { ...x, color: PALETTE[(at + 1) % PALETTE.length] ?? 'yellow' }
                       }),
                     )
-                  },
-                },
-                {
-                  key: `remove-${b.id}`,
-                  label: 'Remove',
-                  tone: 'danger' as const,
-                  // A one-cell glyph: the trash emoji needs a variation selector, which terminals size apart from the layout.
-                  icon: '✕',
-                  onPress: async () => {
-                    await save($, list => list.filter(x => x.id !== b.id))
-                    await update($, selected, ids => (ids ?? []).filter(x => x !== b.id))
-                    if (b.pinned) $.ui.invalidate('prompt.section')
                   },
                 },
               ])}
@@ -917,7 +1028,12 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column" rowGap={1}>
         <Box flexDirection="column">
-          <Text dimColor>{summary}</Text>
+          <Box flexDirection="row" flexWrap="wrap" justifyContent="space-between">
+            <Text dimColor>{summary}</Text>
+            <Button key="toggle-multi-select" plain onPress={toggleMultiSelect}>
+              <Text color="cyan">{multiSelect ? 'Done' : 'Select multiple'}</Text>
+            </Button>
+          </Box>
           {tags.length > 0 && (
             <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
               <Button key="filter-all" plain onPress={() => pickFilter('')}>
@@ -936,7 +1052,7 @@ export const register: Register = (on, options) => {
           )}
         </Box>
 
-        {chosen.length > 0 && (
+        {multiSelect && chosen.length > 0 && (
           <Box flexDirection="column">
             <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
               <Text bold color="cyan">
