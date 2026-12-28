@@ -90,9 +90,9 @@ test('/bm-group moves the newest bookmark in and out of a group', async ($, on) 
 })
 
 test('All lists bookmarks from an earlier session, newest first, and kept when one is added', async ($, on) => {
-  // As 0.5.0 wrote them, the oldest from before colors and rows were recorded.
-  const legacy = { id: 'legacy', role: 'user', text: 'An old question', note: '', cwd: '/work/other', savedAt: 1 } as const
-  const host = createHost(on, { stored: [legacy, bookmark('recent', { group: 'Auth' })], messages: MESSAGES })
+  // Bookmarks made before colors, rows and sessions were recorded have none.
+  const older = { id: 'older', role: 'user', text: 'An old question', note: '', cwd: '/work/other', savedAt: 1 } as const
+  const host = createHost(on, { stored: [older, bookmark('recent', { group: 'Auth' })], messages: MESSAGES })
   await startSession($)
 
   const pane = await mountPane($)
@@ -102,5 +102,5 @@ test('All lists bookmarks from an earlier session, newest first, and kept when o
 
   await runCommand($, 'bm')
   expect(host.saved()).toHaveLength(3)
-  expect(host.saved()[0]).toEqual(legacy)
+  expect(host.saved()[0]).toEqual(older)
 })

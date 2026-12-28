@@ -8,8 +8,7 @@
   "plugins": [
     {
       "name": "bookmarks",
-      "source": "./",
-      "description": "Select a passage of a Claude reply, save it, and jump back to it later from a list. Also tag, group, explain and verify what you saved"
+      "source": "./"
     }
   ]
 }
