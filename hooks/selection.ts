@@ -39,15 +39,23 @@ export const createSelectionPreview = () => {
   let saving: Selection | undefined
   // Saved or cancelled: Claude Code goes on reporting that highlight, and it must not come back as a preview.
   let handled: Selection | undefined
+  // Highlighted at the last look.
+  let seen: Selection | undefined
 
   return {
     current: () => shown,
 
-    /** Takes in what is highlighted now; true when that puts a new passage on show. */
+    /**
+     * Takes in what is highlighted now; true when that puts a new passage on show. That waits until two
+     * looks in a row find the same: the preview moves the conversation up as it appears, and under a drag
+     * near the bottom the selection would run into the preview.
+     */
     follow: (highlighted: Selection | undefined) => {
+      const isSettled = isSame(highlighted, seen)
+      seen = highlighted
       if (highlighted && isSame(highlighted, handled)) return false
       handled = undefined
-      if (!highlighted || isSame(highlighted, shown)) return false
+      if (!highlighted || !isSettled || isSame(highlighted, shown)) return false
       shown = highlighted
       saving = undefined
       return true
@@ -73,12 +81,12 @@ export const createSelectionPreview = () => {
 
     /** Takes everything down when the conversation is swapped: what was highlighted belongs to the one before. */
     dismiss: () => {
-      handled = shown ?? handled
+      handled = seen ?? shown ?? handled
       shown = saving = undefined
     },
 
     clear: () => {
-      shown = saving = handled = undefined
+      shown = saving = handled = seen = undefined
     },
   }
 }

@@ -39,11 +39,11 @@ describe('/bm', () => {
     await startSession($)
     const preview = await mountPreview($)
     host.highlight = { text: 'refreshes tokens', requestId: 'reply-1' }
-    await host.clock.advance(400)
+    await host.clock.advance(800)
     expect(await preview.find({ key: 'bookmark-save-selection' })).toBeDefined()
 
     await runCommand($, 'bm')
-    await host.clock.advance(400)
+    await host.clock.advance(800)
     expect(host.saved()).toMatchObject([{ role: 'assistant', text: 'refreshes tokens', rowId: 'reply-1' }])
     expect(await preview.find({ key: 'bookmark-save-selection' })).toBeUndefined()
   })
