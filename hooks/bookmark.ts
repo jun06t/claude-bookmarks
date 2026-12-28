@@ -87,6 +87,9 @@ export const clip = (text: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, Math.max(1, max - 1))}…` : flat
 }
 
+// Claude Code keeps conversations by the folder they were started in: that is what makes a project here.
+export const projectOf = (b: Bookmark) => b.root ?? b.cwd
+
 export const ago = (now: number, then: number) => {
   const s = Math.max(0, Math.round((now - then) / 1000))
   if (s < 60) return 'now'

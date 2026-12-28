@@ -53,7 +53,8 @@ export async function jumpTo($: Screen, requestId: string | undefined) {
 /** Swaps the conversation for another session's, or says why it cannot. */
 export async function resumeSession($: Screen & { session: Pick<EngineInterface['session'], 'load'> }, sessionId: string) {
   const { skip } = await $.session.load({ id: sessionId }).catch((error: unknown) => ({
-    skip: error instanceof Error ? error.message : String(error),
+    // Claude Code puts the mod's name and the call before the reason.
+    skip: (error instanceof Error ? error.message : String(error)).replace(/^.*\$\.session\.load: /, ''),
   }))
   if (skip !== undefined) $.ui.toast(`Can't resume that session: ${skip}`)
   return skip === undefined

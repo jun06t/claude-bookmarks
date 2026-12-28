@@ -3,7 +3,7 @@ import type { Elements, EngineInterface, On, RenderElement, RenderSurface } from
 
 import type { Bookmark, BusyAsk } from '../types'
 import { ASKS, askOnce, askPrompt, GROUP_ASKS, groupPrompt, isBusy, readBusy } from './asks'
-import { ago, colorOf, copyTextOf, groupName, groupsOf, labelOf, show, tagLabel, tagsOf, withGroup, withNextColor, wrapLines } from './bookmark'
+import { ago, colorOf, copyTextOf, groupName, groupsOf, labelOf, projectOf, show, tagLabel, tagsOf, withGroup, withNextColor, wrapLines } from './bookmark'
 import { jumpOnceDrawn, jumpTo, resumeCommand, resumeSession } from './jump'
 import type { Transcript } from './jump'
 import type { SelectionPreview } from './selection'
@@ -35,6 +35,7 @@ export function clearSelected($: EngineInterface) {
 /** What one drawing of the pane works from, read once at its start. */
 type View = {
   elements: Elements[RenderSurface]
+  /** The folder this session was started in. */
   here: string
   /** Whether the open tab lists it. */
   isListed: (b: Bookmark) => boolean
@@ -260,24 +261,23 @@ const cardMenu = ($: EngineInterface, view: View, b: Bookmark) => {
 /** Asked before leaving this conversation for the one a card was saved in. */
 const resumePrompt = ($: EngineInterface, view: View, b: Bookmark) => {
   const { Box, Text, Button } = view.elements
-  const isHere = b.cwd === view.here
+  const isHere = projectOf(b) === view.here
   const copyCommand = async ({ surface }: { surface: RenderSurface }) => {
-    const done = await $.ui.copy({ text: resumeCommand(b.cwd, b.sessionId ?? ''), surface })
-    $.ui.toast(done.isCopied ? 'Copied. Run it in a shell to resume that session' : `Couldn't copy: ${done.reason}`)
+    const done = await $.ui.copy({ text: resumeCommand(projectOf(b), b.sessionId ?? ''), surface })
+    $.ui.toast(done.isCopied ? 'Copied. Run it in another terminal to resume that session' : `Couldn't copy: ${done.reason}`)
   }
   return (
     <Box flexDirection="column" paddingLeft={1}>
       <Text dimColor>{isHere ? 'Saved in another session.' : 'Saved in another project.'}</Text>
       <Box flexDirection="row" columnGap={2}>
-        {isHere ? (
+        {isHere && (
           <Button key={`resume-${b.id}`} plain onPress={() => view.resume(b)}>
-            <Text color="cyan">Resume it and jump</Text>
-          </Button>
-        ) : (
-          <Button key={`resume-command-${b.id}`} plain onPress={copyCommand}>
-            <Text color="cyan">Copy resume command</Text>
+            <Text color="cyan">Resume and jump</Text>
           </Button>
         )}
+        <Button key={`resume-command-${b.id}`} plain onPress={copyCommand}>
+          <Text color="cyan">Copy command</Text>
+        </Button>
         <Button key={`resume-cancel-${b.id}`} plain onPress={() => stopEditing($)}>
           <Text dimColor>Cancel</Text>
         </Button>
@@ -301,7 +301,7 @@ const card = ($: EngineInterface, view: View, b: Bookmark, width: number) => {
   }
   const meta = [
     ago(now, b.savedAt),
-    ...(b.cwd !== here ? [b.cwd.split('/').pop() ?? ''] : []),
+    ...(projectOf(b) !== here ? [projectOf(b).split('/').pop() ?? ''] : []),
   ].join(' · ')
   const bar = (key: string, body: RenderElement) => (
     <Box key={key} flexDirection="row">
@@ -480,7 +480,7 @@ export function registerPane(on: On, transcript: Transcript, preview: SelectionP
     const all = await readBookmarks($)
     if (all.length === 0) return emptyPane(elements, show(fun, '✨', 'No bookmarks yet'))
 
-    const here = await $.session.cwd()
+    const here = await $.session.root()
     const sessionId = await $.session.id()
     const openTab = await read($, tab)
     const isOwn = (b: Bookmark) => b.sessionId === sessionId

@@ -8,6 +8,8 @@ export type Bookmark = {
   text: string
   note: string
   cwd: string
+  /** The folder its session was started in, which `cwd` may be beneath; absent on bookmarks saved before this was recorded. */
+  root?: string
   /** The session it was saved in; absent on bookmarks saved before this was recorded. */
   sessionId?: string
   savedAt: number

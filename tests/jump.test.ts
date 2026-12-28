@@ -77,6 +77,6 @@ test('resuming reports whether the conversation was swapped', async () => {
   const loading = (load: () => Promise<{ id: string } | { skip: string }>) => ({ ...screen, session: { load } })
   expect(await resumeSession(loading(async () => ({ id: 'session-0' })), 'session-0')).toBe(true)
   expect(await resumeSession(loading(async () => ({ skip: 'on hold' })), 'session-0')).toBe(false)
-  expect(await resumeSession(loading(async () => Promise.reject(new Error('a turn is running'))), 'session-0')).toBe(false)
+  expect(await resumeSession(loading(async () => Promise.reject(new Error('bookmarks: $.session.load: a turn is running'))), 'session-0')).toBe(false)
   expect(screen.toasts).toEqual(["Can't resume that session: on hold", "Can't resume that session: a turn is running"])
 })

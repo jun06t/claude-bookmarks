@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { ASKED_TO_JUMP, bookmark, createHost, mountPane, mountReply, startSession } from './host'
+import { ASKED_TO_JUMP, bookmark, createHost, CWD, mountPane, mountReply, startSession } from './host'
 
 describe('a card', () => {
   test('its text jumps to the message it came from', async ($, on) => {
@@ -219,6 +219,17 @@ test('a card from another session asks before resuming it, and says when it cann
   await pane.press({ key: 'resume-theirs' })
   expect(host.toasts).toHaveLength(1)
   expect(host.toasts[0]).toContain("Can't resume that session")
+})
+
+test('a card from another session of this project can be resumed in another terminal instead', async ($, on) => {
+  const host = createHost(on, { stored: [bookmark('theirs', { sessionId: 'session-0', cwd: `${CWD}/hooks`, root: CWD })] })
+  await startSession($)
+  const pane = await mountPane($)
+  await pane.press({ key: 'tab-all' })
+  await pane.press({ key: 'jump-theirs' })
+  expect(await pane.find({ key: 'resume-theirs' })).toBeDefined()
+  await pane.press({ key: 'resume-command-theirs' })
+  expect(host.copied).toEqual([`cd '${CWD}' && claude --resume 'session-0'`])
 })
 
 test('a card from another project offers the command that resumes it', async ($, on) => {

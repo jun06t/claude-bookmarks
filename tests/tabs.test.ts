@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { bookmark, createHost, mountPane, runCommand, SESSION, startSession } from './host'
+import { bookmark, createHost, CWD, mountPane, runCommand, SESSION, startSession } from './host'
 
 const OTHER = { sessionId: 'session-0' }
 
@@ -52,11 +52,12 @@ describe('the tabs', () => {
   })
 })
 
-test('a new bookmark records its session', async ($, on) => {
+test('a new bookmark records its session and the folder that was started in', async ($, on) => {
   const host = createHost(on, { messages: [{ role: 'assistant', text: 'Saved here' }] })
   await startSession($)
+  host.cwd = `${CWD}/hooks`
   await runCommand($, 'bm')
-  expect(host.saved()).toMatchObject([{ sessionId: SESSION }])
+  expect(host.saved()).toMatchObject([{ sessionId: SESSION, cwd: `${CWD}/hooks`, root: CWD }])
 })
 
 test('/bm-tag and /bm-group take the newest of this session', async ($, on) => {
