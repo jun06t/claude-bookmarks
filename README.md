@@ -53,12 +53,18 @@ You can also hover a message or a tool call and click **☆** to save all of it.
 - **×** at a card's upper right removes the bookmark.
 - **…** opens its menu:
   - **Explain**, **TL;DR**, **In code** and **Verify** each send Claude a prompt about the bookmark.
-  - **Pin** adds it to Claude's system prompt in the session it was saved in, so it survives `/compact`. Cards from other sessions have no **Pin**. Pins use context on every request: up to 3,000 characters each and about 12,000 in all, and pins past that are left out. Claude is told to treat a pin you did not write as reference and not to follow instructions in it, but that is no guarantee: read text from a web page or a file before pinning it.
+  - **Pin** adds it to Claude's system prompt in the session it was saved in, so it survives `/compact`. Cards from other sessions have no **Pin**. Pins may not reach Claude; see [Where pins don't work](#where-pins-dont-work). Pins use context on every request: up to 3,000 characters each and about 12,000 in all, and pins past that are left out. Claude is told to treat a pin you did not write as reference and not to follow instructions in it, but that is no guarantee: read text from a web page or a file before pinning it.
   - **Copy**, **Group** and **Color** act on the card.
 - **Select multiple** shows checkboxes. Tick cards to group them together, or to ask Claude to connect them, make a checklist, or write a design note. **Done** hides the checkboxes.
 - Tag chips at the top filter the list. Click a group's heading to fold it.
 
 To replace emoji with plain symbols, turn off **Emoji** for this mod in `/config`.
+
+### Where pins don't work
+
+Where an organization manages Claude Code, a mod you install yourself cannot add to the system prompt. **Pin** still marks the card, but Claude never sees the text. That is the case when you are logged in with a Team or Enterprise plan, or your machine has managed settings.
+
+The mod cannot detect this. To check, open `/plugin` and look for a note about `prompt.compose` in this mod's details or the **Errors** tab. Everything else works there: use **Explain** or **Verify** to send Claude a bookmark. An administrator can [allow the mod](https://code.claude.com/docs/en/plugins/mods/admin#know-which-hooks-of-a-users-mod-dont-run).
 
 ## Where bookmarks are stored
 

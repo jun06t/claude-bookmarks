@@ -206,7 +206,7 @@ const cardMenu = ($: EngineInterface, view: View, b: Bookmark) => {
     onPress: async () => {
       await changeBookmarks($, [b.id], x => ({ ...x, pinned: !b.pinned }))
       $.ui.invalidate('prompt.section')
-      $.ui.toast(show(fun, '📌', b.pinned ? 'Unpinned' : 'Pinned: Claude keeps it in context in this session'))
+      $.ui.toast(show(fun, '📌', b.pinned ? 'Unpinned' : 'Pinned for this session. Claude cannot see pins where an organization manages Claude Code'))
     },
   }
 
