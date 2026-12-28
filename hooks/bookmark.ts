@@ -91,9 +91,11 @@ export const groupsOf = (all: readonly Bookmark[]) => {
   return [...newest.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
 }
 
-// A bookmark marks a transcript row when it was made from that row, or when one text holds the other.
-export const marks = (b: Bookmark, rowId: string, rowKey: string) => {
+// A bookmark marks a transcript row when it was made from that row. One that recorded no row marks those
+// of its own project where one text holds the other.
+export const marks = (b: Bookmark, rowId: string, rowKey: string, here: string) => {
   if (b.rowId !== undefined) return b.rowId === rowId
+  if (b.cwd !== here) return false
   const key = squash(b.text)
   return key.length >= 12 && rowKey.length >= 12 && (key.includes(rowKey) || rowKey.includes(key))
 }
