@@ -1,6 +1,7 @@
 import type { EngineInterface, On } from 'claude-code'
 
 import { clip, isBookmarkable, show, squash } from './bookmark'
+import type { Transcript } from './jump'
 import { addBookmark } from './store'
 
 const POLL_MS = 400
@@ -18,11 +19,12 @@ export async function bookmarkableMessages($: EngineInterface) {
   return (await $.session.messages()).filter(m => isBookmarkable(m.text))
 }
 
-/** Bookmarks the passage as highlighted, credited to whoever wrote the latest message that holds it. */
-export async function saveSelection($: EngineInterface, { text, requestId }: Selection, note: string) {
+/** Bookmarks the passage as highlighted, credited to who wrote the message it is in or, with that unknown, the latest one that holds it. */
+export async function saveSelection($: EngineInterface, transcript: Transcript, { text, requestId }: Selection, note: string) {
   const key = squash(text)
   const source = key === '' ? undefined : (await bookmarkableMessages($)).findLast(m => squash(m.text).includes(key))
-  await addBookmark($, { role: source?.role ?? 'assistant', text, note, ...(requestId ? { rowId: requestId } : {}) })
+  const role = (requestId && transcript.roleOf(requestId)) || source?.role || 'assistant'
+  await addBookmark($, { role, text, note, ...(requestId ? { rowId: requestId } : {}) })
 }
 
 const isSame = (a: Selection | undefined, b: Selection | undefined) => a?.text === b?.text && a?.requestId === b?.requestId
@@ -69,6 +71,12 @@ export const createSelectionPreview = () => {
       if (saving === selection) shown = selection
     },
 
+    /** Takes everything down when the conversation is swapped: what was highlighted belongs to the one before. */
+    dismiss: () => {
+      handled = shown ?? handled
+      shown = saving = undefined
+    },
+
     clear: () => {
       shown = saving = handled = undefined
     },
@@ -89,7 +97,7 @@ export function watchSelection($: EngineInterface, preview: SelectionPreview) {
 }
 
 /** Draws the preview above the prompt, with Save and Cancel. */
-export function registerSelectionPreview(on: On, preview: SelectionPreview, fun: boolean) {
+export function registerSelectionPreview(on: On, preview: SelectionPreview, transcript: Transcript, fun: boolean) {
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     const shown = preview.current()
     if (e.surface !== 'terminal' || !e.viewport?.isFullscreen || !shown) return next(e)
@@ -101,7 +109,7 @@ export function registerSelectionPreview(on: On, preview: SelectionPreview, fun:
       preview.startSaving()
       $.ui.invalidate('ui.render')
       try {
-        await saveSelection($, shown, '')
+        await saveSelection($, transcript, shown, '')
         $.ui.toast(show(fun, '⭐', 'Bookmarked your selection'))
       } catch {
         preview.restore(shown)

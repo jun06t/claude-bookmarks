@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { createHost, mountPane, mountPreview, runCommand, startSession } from './host'
+import { createSelectionPreview } from '../hooks/selection'
+import { createHost, mountPane, mountPreview, mountReply, runCommand, startSession } from './host'
 
 const REPLY = 'Keep the key stable. The cache misses because both keys include the request time. Drop it.'
 const PASSAGE = 'both keys include the request time'
@@ -65,6 +66,17 @@ describe('selecting a passage', () => {
     await host.clock.advance(POLL_MS)
     await preview.press({ key: 'bookmark-save-selection' })
     expect(host.saved()).toMatchObject([{ role: 'user', text: 'second call miss' }])
+  })
+
+  test('credits the message it was selected in, even when a later one quotes it', async ($, on) => {
+    const host = createHost(on, { messages: [{ role: 'assistant', text: REPLY }, { role: 'user', text: `You said: ${PASSAGE}` }] })
+    await startSession($)
+    await mountReply($, 'reply-1', REPLY)
+    const preview = await mountPreview($)
+    host.highlight = { text: PASSAGE, requestId: 'reply-1' }
+    await host.clock.advance(POLL_MS)
+    await preview.press({ key: 'bookmark-save-selection' })
+    expect(host.saved()).toMatchObject([{ role: 'assistant', rowId: 'reply-1' }])
   })
 
   test('Cancel saves nothing, and the same passage can be selected again later', async ($, on) => {
@@ -186,4 +198,21 @@ describe('selecting a passage', () => {
     await host.clock.advance(POLL_MS)
     expect(await preview.find({ key: 'bookmark-save-selection' })).toBeUndefined()
   })
+})
+
+test('a preview left from before /clear goes away, and its lingering highlight does not bring it back', async () => {
+  const preview = createSelectionPreview()
+  const passage = { text: PASSAGE }
+  preview.follow(passage)
+  preview.dismiss()
+  expect(preview.current()).toBeUndefined()
+  expect(preview.follow(passage)).toBe(false)
+
+  // Nor does a save that was under way and then failed.
+  const another = { text: 'another' }
+  preview.follow(another)
+  preview.startSaving()
+  preview.dismiss()
+  preview.restore(another)
+  expect(preview.current()).toBeUndefined()
 })

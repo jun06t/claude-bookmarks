@@ -19,11 +19,14 @@ export const createTranscript = () => {
       if (rows.size > MAX_ROWS && oldest !== undefined) rows.delete(oldest)
     },
 
+    /** Who wrote a drawn message. */
+    roleOf: (rowId: string) => rows.get(rowId)?.role,
+
     // A whole message bookmarked with `/bm` records no row. It can still be found when exactly one drawn message has its text.
-    rowOf: (b: Bookmark, here: string) => {
+    rowOf: (b: Bookmark, sessionId: string) => {
       if (b.rowId !== undefined) return b.rowId
       const key = squash(b.text)
-      if (b.cwd !== here || key === '') return undefined
+      if (b.sessionId !== sessionId || key === '') return undefined
       const matches = [...rows].filter(([, row]) => row.role === b.role && row.key === key)
       return matches.length === 1 ? matches[0]?.[0] : undefined
     },
