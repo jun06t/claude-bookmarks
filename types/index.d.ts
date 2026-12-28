@@ -5,8 +5,6 @@ export type Bookmark = {
   tool?: string
   /** What Copy puts on the clipboard when it is not the text itself (a Bash command). */
   copy?: string
-  /** Kept in Claude's system prompt in the session it was saved in, so it survives /compact. */
-  pinned?: boolean
   text: string
   note: string
   cwd: string

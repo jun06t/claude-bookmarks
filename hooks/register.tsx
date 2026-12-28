@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { pinnedSection, registerAskLocks } from './asks'
+import { registerAskLocks } from './asks'
 import { clip, groupName, isBookmarkable, show, tagsOf, toolBookmark, toTags } from './bookmark'
 import { createTranscript } from './jump'
 import { clearSelected, PANE, readSelected, registerPane } from './pane'
@@ -155,16 +155,6 @@ export const register: Register = (on, options) => {
     if (loaded.skip === undefined) preview.dismiss()
     await clearSelected($)
     $.ui.invalidate('ui.render')
-    $.ui.invalidate('prompt.section')
     return loaded
-  })
-
-  // Keeps this session's pins in Claude's context.
-  on('prompt.compose', async ($, e, next) => {
-    const composed = await next(e)
-    const sessionId = await $.session.id()
-    const text = pinnedSection((await readBookmarks($)).filter(b => b.pinned && b.sessionId === sessionId))
-    if (text === undefined) return composed
-    return { sections: [...composed.sections, { id: 'bookmarks:pins', text, scope: 'session' as const }] }
   })
 }

@@ -105,26 +105,13 @@ describe('the … menu', () => {
     expect(host.saved().map(b => b.group)).toEqual(['Caching', 'Caching'])
   })
 
-  test('Pin keeps the bookmark in the system prompt; Copy takes its code block', async ($, on) => {
+  test('Copy takes the code block', async ($, on) => {
     const host = createHost(on, { stored: [bookmark('a', { text: 'Run:\n```sh\nmake test\n```' })] })
     await startSession($)
     const pane = await mountPane($)
     await pane.press({ key: 'menu-a' })
     await pane.press({ key: 'copy-a' })
     expect(host.copied).toEqual(['make test'])
-
-    await pane.press({ key: 'pin-a' })
-    expect(host.saved()).toMatchObject([{ pinned: true }])
-    const { sections } = await $.prompt.compose({
-      model: 'claude-test',
-      promptModel: 'claude-test',
-      surfaces: ['terminal'],
-      tools: [],
-      outputStyle: null,
-      traits: [],
-    })
-    expect(sections).toHaveLength(1)
-    expect(sections[0]?.text).toContain('make test')
   })
 })
 
