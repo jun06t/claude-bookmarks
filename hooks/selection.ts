@@ -2,6 +2,7 @@ import type { EngineInterface, On } from 'claude-code'
 
 import { clip, isBookmarkable, show, squash } from './bookmark'
 import type { Transcript } from './jump'
+import { openPane } from './pane'
 import { addBookmark } from './store'
 
 const POLL_MS = 400
@@ -118,6 +119,7 @@ export function registerSelectionPreview(on: On, preview: SelectionPreview, tran
       $.ui.invalidate('ui.render')
       try {
         await saveSelection($, transcript, shown, '')
+        void openPane($)
         $.ui.toast(show(fun, '⭐', 'Bookmarked your selection'))
       } catch {
         preview.restore(shown)

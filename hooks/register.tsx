@@ -3,15 +3,12 @@ import type { EngineInterface, Register } from 'claude-code'
 import { registerAskLocks } from './asks'
 import { clip, groupName, isBookmarkable, show, tagsOf, toolBookmark, toTags } from './bookmark'
 import { createTranscript } from './jump'
-import { clearSelected, PANE, readSelected, registerPane, showSwapped } from './pane'
+import { clearSelected, openPane, readSelected, registerPane, showSwapped } from './pane'
 import { bookmarkableMessages, createSelectionPreview, readSelection, registerSelectionPreview, saveSelection, watchSelection } from './selection'
 import { star } from './star'
 import { addBookmark, changeBookmarks, loadBookmarks, moveToGroup, readBookmarks } from './store'
 
 // The entry point: which event leads where. Each feature lives in the file it is imported from.
-
-// A slim sidebar on the right of the fullscreen transcript; the person's own drag still wins.
-const openPane = ($: EngineInterface) => $.ui.open({ id: PANE, title: 'Bookmarks', columns: 44 })
 
 /** The newest bookmark of this session: what the commands act on when no card is ticked. */
 const newestHere = async ($: EngineInterface) => {
