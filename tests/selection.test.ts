@@ -110,6 +110,45 @@ describe('selecting a passage', () => {
     expect(host.saved()).toMatchObject([{ role: 'assistant', rowId: 'reply-1' }])
   })
 
+  test('credits a passage from a tool call to that tool', async ($, on) => {
+    const host = createHost(on, { messages: [{ role: 'assistant', text: REPLY }] })
+    await startSession($)
+    await $.ui.mount({
+      plugin: 'bookmarks',
+      surface: 'terminal',
+      component: 'ToolUse',
+      requestId: 'tool-1',
+      props: {
+        tool_use_id: 'tool-1',
+        tool: 'Bash',
+        input: { command: 'make test' },
+        output: { stdout: '3 tests failed', stderr: '' },
+        isRunning: false,
+        isErrored: false,
+        isInterrupted: false,
+      },
+    })
+    host.highlight = { text: '3 tests failed', requestId: 'tool-1' }
+    await runCommand($, 'bm')
+    expect(host.saved()).toMatchObject([{ role: 'tool', tool: 'Bash', text: '3 tests failed', rowId: 'tool-1' }])
+  })
+
+  test('credits a passage from a folded row of calls to their tool', async ($, on) => {
+    const host = createHost(on)
+    await startSession($)
+    const call = { tool: 'Bash', input: { command: 'make test' }, isRunning: false, isErrored: false, isInterrupted: false }
+    await $.ui.mount({
+      plugin: 'bookmarks',
+      surface: 'terminal',
+      component: 'ToolGroup',
+      requestId: 'collapsed-1',
+      props: { calls: [{ ...call, tool_use_id: 'tool-1' }, { ...call, tool_use_id: 'tool-2' }], isActive: false, isExpanded: true },
+    })
+    host.highlight = { text: '3 tests failed', requestId: 'collapsed-1' }
+    await runCommand($, 'bm')
+    expect(host.saved()).toMatchObject([{ role: 'tool', tool: 'Bash', rowId: 'collapsed-1' }])
+  })
+
   test('Cancel saves nothing, and the same passage can be selected again later', async ($, on) => {
     const host = createHost(on)
     await startSession($)

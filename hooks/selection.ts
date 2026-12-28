@@ -19,12 +19,12 @@ export async function bookmarkableMessages($: EngineInterface) {
   return (await $.session.messages()).filter(m => isBookmarkable(m.text))
 }
 
-/** Bookmarks the passage as highlighted, credited to who wrote the message it is in or, with that unknown, the latest one that holds it. */
+/** Bookmarks the passage as highlighted, credited to whose row it is in or, with that unknown, the latest one that holds it. */
 export async function saveSelection($: EngineInterface, transcript: Transcript, { text, requestId }: Selection, note: string) {
   const key = squash(text)
-  const source = key === '' ? undefined : (await bookmarkableMessages($)).findLast(m => squash(m.text).includes(key))
-  const role = (requestId && transcript.roleOf(requestId)) || source?.role || 'assistant'
-  await addBookmark($, { role, text, note, ...(requestId ? { rowId: requestId } : {}) })
+  const message = key === '' ? undefined : (await bookmarkableMessages($)).findLast(m => squash(m.text).includes(key))
+  const source = (requestId && transcript.sourceOf(requestId)) || { role: message?.role ?? 'assistant' }
+  await addBookmark($, { ...source, text, note, ...(requestId ? { rowId: requestId } : {}) })
 }
 
 const isSame = (a: Selection | undefined, b: Selection | undefined) => a?.text === b?.text && a?.requestId === b?.requestId
