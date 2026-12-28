@@ -13,7 +13,7 @@ export type Bookmark = {
   /** The session it was saved in; absent on bookmarks saved before this was recorded. */
   sessionId?: string
   savedAt: number
-  /** The transcript row it came from, when bookmarked from a mouse selection: what Jump scrolls to. */
+  /** The transcript row it came from, when saved from a selection or with ☆: what a jump scrolls to. Absent on a whole message saved with `/bm`. */
   rowId?: string
   /** The group it sits under in the pane; absent for Ungrouped. */
   group?: string
@@ -36,11 +36,16 @@ export type BusyAsk = {
 declare module 'claude-code' {
   interface PluginState {
     /**
-     * `tab` is whose bookmarks the pane lists: this session's or all; `filter` is the tag the pane shows ('' for all); `selecting` enables bulk selection;
-     * `selected` holds the checked ids; `expanded` is the card showing its action menu; `collapsed` the group headings
-     * folded shut; `editing` the open name field: `group:<bookmark id>`, `selection` or `rename:<group>`; or
-     * `resume:<bookmark id>`, the question asked before resuming another session.
-     * `older` holds a group's name ('' for no group) once for each time its `+N older` was pressed.
+     * - `list`: this session's copy of the stored bookmarks
+     * - `tab`: whose bookmarks the pane lists, this session's or all
+     * - `filter`: the tag the pane shows, '' for all
+     * - `selecting`: whether cards show checkboxes; `selected`: the ids of the ticked ones
+     * - `expanded`: the id of the card whose menu is open
+     * - `busy`: the asks still being answered
+     * - `collapsed`: the groups folded shut
+     * - `editing`: the open field, `group:<bookmark id>`, `selection` or `rename:<group>`, or the open question
+     *   `resume:<bookmark id>`
+     * - `older`: a group's name ('' for no group), once for each time its `+N older` was pressed
      */
     bookmarks: {
       list: Bookmark[]

@@ -127,7 +127,7 @@ test('saving one group leaves the editor of another card open', async ($, on) =>
   expect(await pane.find({ key: 'edit-b-cancel' })).toBeDefined()
 })
 
-test('a pin made with the original mod stays in the file when its card changes', async ($, on) => {
+test('a field this version does not know stays in the file when its card changes', async ($, on) => {
   const pinned = { ...bookmark('a'), pinned: true }
   const host = createHost(on, { stored: [pinned] })
   await startSession($)

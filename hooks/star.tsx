@@ -2,6 +2,7 @@ import type { Elements, EngineInterface, RenderElement, RenderSurface } from 'cl
 
 import type { Bookmark } from '../types'
 import { colorOf, marks, show, squash } from './bookmark'
+import { openPane } from './pane'
 import { addBookmark, readBookmarks, save } from './store'
 
 /**
@@ -15,7 +16,6 @@ export async function star(
   rowId: string,
   row: Pick<Bookmark, 'role' | 'text' | 'tool' | 'copy'>,
   drawn: RenderElement,
-  open: () => unknown,
   fun: boolean,
 ) {
   const rowKey = squash(row.text)
@@ -33,7 +33,7 @@ export async function star(
       return
     }
     await addBookmark($, { ...row, note: '', rowId })
-    open()
+    void openPane($)
     const what = row.role === 'tool' ? `the ${row.tool} call` : `${row.role === 'assistant' ? "Claude's" : 'your'} message`
     $.ui.toast(show(fun, '⭐', `Bookmarked ${what}`))
   }

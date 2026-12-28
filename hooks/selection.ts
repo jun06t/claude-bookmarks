@@ -7,7 +7,7 @@ import { addBookmark } from './store'
 
 const POLL_MS = 400
 
-export type Selection = { text: string; requestId?: string }
+type Selection = { text: string; requestId?: string }
 
 /** What the person highlighted with the mouse; `undefined` with nothing highlighted or no way to tell. */
 export async function readSelection($: EngineInterface): Promise<Selection | undefined> {

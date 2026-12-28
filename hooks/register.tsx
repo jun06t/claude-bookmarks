@@ -41,7 +41,7 @@ export const register: Register = (on, options) => {
 
     await $.command.register({
       name: 'bm',
-      description: 'Bookmark the text you highlighted, else Claude\'s last reply ("me" = your last prompt, words = search, "-- note" adds a note)',
+      description: 'Bookmark the text you selected, else Claude\'s last reply ("me" = your last prompt, words = search, "-- note" adds a note)',
       immediate: true,
       argumentHint: '[me | words] [-- note]',
     })
@@ -64,7 +64,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // Bare `/bm` takes the highlighted passage first. Anything after the first ` -- ` becomes a note on the bookmark.
+  // Bare `/bm` takes the selected passage first. Anything after the first ` -- ` becomes a note on the bookmark.
   on('command.run', { command: 'bm' }, async ($, e) => {
     const dashes = /(?:^|\s+)--(?:\s+|$)/.exec(e.args)
     const query = e.args.slice(0, dashes?.index).trim()
@@ -130,7 +130,7 @@ export const register: Register = (on, options) => {
     const { text } = e.props
     if (!isBookmarkable(text)) return drawn
     transcript.remember(e.requestId, 'assistant', text)
-    return star($, $.ui.resolve(e), e.requestId, { role: 'assistant', text }, drawn, () => openPane($), fun)
+    return star($, $.ui.resolve(e), e.requestId, { role: 'assistant', text }, drawn, fun)
   })
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
@@ -138,7 +138,7 @@ export const register: Register = (on, options) => {
     const { text, origin } = e.props
     if (origin.kind !== 'composer' || !isBookmarkable(text)) return drawn
     transcript.remember(e.requestId, 'user', text)
-    return star($, $.ui.resolve(e), e.requestId, { role: 'user', text }, drawn, () => openPane($), fun)
+    return star($, $.ui.resolve(e), e.requestId, { role: 'user', text }, drawn, fun)
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
@@ -146,7 +146,7 @@ export const register: Register = (on, options) => {
     const { isRunning, tool, input, output } = e.props
     transcript.rememberTool(e.requestId, tool)
     if (isRunning) return drawn
-    return star($, $.ui.resolve(e), e.requestId, toolBookmark(tool, input, output), drawn, () => openPane($), fun)
+    return star($, $.ui.resolve(e), e.requestId, toolBookmark(tool, input, output), drawn, fun)
   })
 
   // Calls folded into one row ("Ran 2 shell commands"). Text selected in it is reported under the row's own id.

@@ -494,11 +494,11 @@ const emptyPane = ({ Box, Text }: Elements[RenderSurface], title: string) => (
   <Box flexDirection="column" rowGap={1}>
     <Text bold>{title}</Text>
     <Box flexDirection="column">
-      <Text dimColor>Hover a message or tool call and click ☆,</Text>
-      <Text dimColor>or highlight text and type /bm.</Text>
+      <Text dimColor>Select text in a message and click Save,</Text>
+      <Text dimColor>or hover a message and click ☆.</Text>
     </Box>
     <Box flexDirection="column">
-      <Text dimColor>/bm          Claude's last reply</Text>
+      <Text dimColor>/bm          selection or last reply</Text>
       <Text dimColor>/bm me       your last message</Text>
       <Text dimColor>/bm -- #tag  with a tag or note</Text>
       <Text dimColor>/bm-tag tag  tag the newest</Text>
