@@ -32,6 +32,16 @@ export function clearSelected($: EngineInterface) {
   return update($, selected, () => [])
 }
 
+/** Puts what belonged to the conversation before a swap away, and draws the one there is now. */
+export async function showSwapped($: EngineInterface, transcript: Transcript, preview: SelectionPreview) {
+  preview.dismiss()
+  // Drawing every row again fills it back in. Left as it was, a short message found in both conversations would match twice.
+  transcript.clear()
+  await loadBookmarks($)
+  await clearSelected($)
+  $.ui.invalidate('ui.render')
+}
+
 /** What one drawing of the pane works from, read once at its start. */
 type View = {
   elements: Elements[RenderSurface]
@@ -505,8 +515,7 @@ export function registerPane(on: On, transcript: Transcript, preview: SelectionP
         const target = b.sessionId ?? sessionId
         if (!(await resumeSession($, target))) return
         // The mod's own `session.load` hook does not hear a swap the mod makes, so what it does is done here.
-        preview.dismiss()
-        await loadBookmarks($)
+        await showSwapped($, transcript, preview)
         await jumpOnceDrawn($, transcript, b, target)
       },
       fun,

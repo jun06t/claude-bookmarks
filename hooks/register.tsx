@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { registerAskLocks } from './asks'
 import { clip, groupName, isBookmarkable, show, tagsOf, toolBookmark, toTags } from './bookmark'
 import { createTranscript } from './jump'
-import { clearSelected, PANE, readSelected, registerPane } from './pane'
+import { clearSelected, PANE, readSelected, registerPane, showSwapped } from './pane'
 import { bookmarkableMessages, createSelectionPreview, readSelection, registerSelectionPreview, saveSelection, watchSelection } from './selection'
 import { star } from './star'
 import { addBookmark, changeBookmarks, loadBookmarks, moveToGroup, readBookmarks } from './store'
@@ -153,10 +153,7 @@ export const register: Register = (on, options) => {
   // empty `$.state` on the way.
   on('session.load', async ($, e, next) => {
     const loaded = await next(e)
-    if (loaded.skip === undefined) preview.dismiss()
-    await loadBookmarks($)
-    await clearSelected($)
-    $.ui.invalidate('ui.render')
+    if (loaded.skip === undefined) await showSwapped($, transcript, preview)
     return loaded
   })
 }
