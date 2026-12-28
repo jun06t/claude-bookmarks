@@ -5,11 +5,13 @@ export type Bookmark = {
   tool?: string
   /** What Copy puts on the clipboard when it is not the text itself (a Bash command). */
   copy?: string
-  /** Kept in Claude's system prompt in this project, so it survives /compact. */
+  /** Kept in Claude's system prompt in the session it was saved in, so it survives /compact. */
   pinned?: boolean
   text: string
   note: string
   cwd: string
+  /** The session it was saved in; absent on bookmarks saved before this was recorded. */
+  sessionId?: string
   savedAt: number
   /** The transcript row it came from, when bookmarked from a mouse selection: what Jump scrolls to. */
   rowId?: string
@@ -34,12 +36,13 @@ export type BusyAsk = {
 declare module 'claude-code' {
   interface PluginState {
     /**
-     * `filter` is the tag the pane shows ('' for all); `selecting` enables bulk selection;
+     * `tab` is whose bookmarks the pane lists: this session's or all; `filter` is the tag the pane shows ('' for all); `selecting` enables bulk selection;
      * `selected` holds the checked ids; `expanded` is the card showing its action menu; `collapsed` the group headings
      * folded shut; `editing` the open name field: `group:<bookmark id>`, `selection` or `rename:<group>`.
      */
     bookmarks: {
       list: Bookmark[]
+      tab: 'session' | 'all'
       filter: string
       selected: string[]
       selecting: boolean

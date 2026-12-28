@@ -57,12 +57,13 @@ export async function save($: EngineInterface, change: (all: Bookmark[]) => Book
 }
 
 /** Every way of bookmarking ends here. */
-export async function addBookmark($: EngineInterface, made: Omit<Bookmark, 'id' | 'cwd' | 'savedAt' | 'color'>) {
+export async function addBookmark($: EngineInterface, made: Omit<Bookmark, 'id' | 'cwd' | 'sessionId' | 'savedAt' | 'color'>) {
   const now = await $.clock.now()
   const bookmark = {
     ...made,
     id: `${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
     cwd: await $.session.cwd(),
+    sessionId: await $.session.id(),
     savedAt: now,
   }
   await save($, all => [...all, { ...bookmark, color: colorAt(all.length) }])

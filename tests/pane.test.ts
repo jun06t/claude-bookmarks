@@ -182,9 +182,9 @@ test('the star on a message saves it, and a second click removes it', async ($, 
   expect(host.saved()).toEqual([])
 })
 
-test('a star leaves the same text saved in another project alone', async ($, on) => {
+test('a star leaves the same text saved in another session alone', async ($, on) => {
   const text = 'Keys must be stable'
-  const host = createHost(on, { stored: [bookmark('other', { text, cwd: '/work/other' })] })
+  const host = createHost(on, { stored: [bookmark('other', { text, sessionId: 'session-0' })] })
   await startSession($)
   const reply = await mountReply($, 'reply-1', text)
   expect((await reply.find({ key: 'star-reply-1' }))?.text).toBe('☆')

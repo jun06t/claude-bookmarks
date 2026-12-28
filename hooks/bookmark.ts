@@ -92,10 +92,10 @@ export const groupsOf = (all: readonly Bookmark[]) => {
 }
 
 // A bookmark marks a transcript row when it was made from that row. One that recorded no row marks those
-// of its own project where one text holds the other.
-export const marks = (b: Bookmark, rowId: string, rowKey: string, here: string) => {
+// of its own session where one text holds the other.
+export const marks = (b: Bookmark, rowId: string, rowKey: string, sessionId: string) => {
   if (b.rowId !== undefined) return b.rowId === rowId
-  if (b.cwd !== here) return false
+  if (b.sessionId !== sessionId) return false
   const key = squash(b.text)
   return key.length >= 12 && rowKey.length >= 12 && (key.includes(rowKey) || rowKey.includes(key))
 }

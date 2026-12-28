@@ -50,7 +50,7 @@ describe('with another session open on the same bookmarks', () => {
     await startSession($)
     host.changeElsewhere(() => [])
     expect((await runCommand($, 'bm-tag', 'x')).text).toBe('That bookmark was removed in another session.')
-    expect((await runCommand($, 'bm-tag', 'x')).text).toBe('No bookmarks to tag yet.')
+    expect((await runCommand($, 'bm-tag', 'x')).text).toBe('No bookmarks in this session to tag yet.')
   })
 
   test('/bm-group says so too', async ($, on) => {

@@ -5,6 +5,7 @@ import type { On } from 'claude-code'
 import type { Bookmark } from '../types'
 
 export const CWD = '/work/app'
+export const SESSION = 'session-1'
 const NOW = 1_800_000_000_000
 const VIEWPORT = { columns: 140, rows: 50, isFullscreen: true }
 
@@ -39,6 +40,8 @@ export const createHost = (on: On, { stored, messages = [] }: World = {}) => {
     isSelectionUnavailable: false,
     /** Set to make the next saves fail, as a full disk would. */
     isStoreBroken: false,
+    /** The session the person is in; `/clear` and `/resume` change it. */
+    sessionId: SESSION,
     commands: [] as string[],
     toasts: [] as string[],
     prompts: [] as string[],
@@ -58,6 +61,7 @@ export const createHost = (on: On, { stored, messages = [] }: World = {}) => {
 
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: CWD }))
+  on('session.id', () => ({ value: host.sessionId }))
   on('session.messages', () => ({ value: messages.map(m => ({ ...m, toolUses: [] })) }))
   on('command.register', (_, e) => {
     host.commands.push(e.name)
@@ -168,6 +172,7 @@ export const bookmark = (id: string, fields: Partial<Bookmark> = {}): Bookmark =
   text: `Text of ${id}`,
   note: '',
   cwd: CWD,
+  sessionId: SESSION,
   savedAt: NOW - 60_000,
   color: 'cyan',
   ...fields,
