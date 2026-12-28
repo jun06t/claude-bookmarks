@@ -9,7 +9,7 @@ import type { Transcript } from './jump'
 import type { SelectionPreview } from './selection'
 import { changeBookmarks, loadBookmarks, moveToGroup, readBookmarks, save } from './store'
 
-export const PANE = 'bookmarks'
+const PANE = 'bookmarks'
 const SHOWN = 50
 const PREVIEW_LINES = 3
 // Not a name a group can have, so it never meets a group a person called "Ungrouped".
@@ -24,6 +24,11 @@ const expanded = atom({ plugin: 'bookmarks', key: 'expanded' } as const, '')
 const collapsed = atom({ plugin: 'bookmarks', key: 'collapsed' } as const, [])
 const editing = atom({ plugin: 'bookmarks', key: 'editing' } as const, '')
 const older = atom({ plugin: 'bookmarks', key: 'older' } as const, [])
+
+/** A slim sidebar on the right of the fullscreen transcript; the person's own drag still wins. */
+export function openPane($: EngineInterface) {
+  return $.ui.open({ id: PANE, title: 'Bookmarks', columns: 44 })
+}
 
 export function readSelected($: EngineInterface) {
   return read($, selected)

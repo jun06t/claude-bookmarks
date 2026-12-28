@@ -30,6 +30,23 @@ describe('selecting a passage', () => {
     expect(await preview.find({ key: 'bookmark-save-selection' })).toBeUndefined()
   })
 
+  test('Save opens the list; Cancel and a failed save do not', async ($, on) => {
+    const host = createHost(on)
+    await startSession($)
+    const preview = await mountPreview($)
+    host.highlight = { text: 'not this' }
+    await host.clock.advance(SETTLE_MS)
+    await preview.press({ key: 'bookmark-dismiss-selection' })
+    host.highlight = { text: PASSAGE }
+    await host.clock.advance(SETTLE_MS)
+    host.isStoreBroken = true
+    await preview.press({ key: 'bookmark-save-selection' })
+    expect(host.openedPanes).toEqual([])
+    host.isStoreBroken = false
+    await preview.press({ key: 'bookmark-save-selection' })
+    expect(host.openedPanes).toEqual(['bookmarks'])
+  })
+
   test('saves the whole passage when the preview had to shorten it', async ($, on) => {
     const host = createHost(on)
     await startSession($)
